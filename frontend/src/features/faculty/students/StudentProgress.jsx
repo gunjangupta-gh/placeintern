@@ -188,6 +188,9 @@ const StudentProgressPage = () => {
 
   // Internship management state
   const [editInternshipModal, setEditInternshipModal] = useState({ visible: false, internship: null });
+  const [deleteInternshipModal, setDeleteInternshipModal] = useState({ visible: false, appId: null });
+  const [deleteReason, setDeleteReason] = useState('');
+  const [deletingInternship, setDeletingInternship] = useState(false);
   const [editInternshipForm] = Form.useForm();
   const [savingInternship, setSavingInternship] = useState(false);
 
@@ -491,24 +494,31 @@ const StudentProgressPage = () => {
     }
   };
 
-  const handleDeleteInternship = async (appId) => {
-    AppModal.confirm({
-      title: 'Delete Internship Application',
-      content: 'Are you sure you want to delete this internship application? This action cannot be undone.',
-      okText: 'Delete',
-      okType: 'danger',
-      onOk: async () => {
-        try {
-          await dispatch(deleteInternship(appId)).unwrap();
-          toast.success("Internship application deleted successfully!");
-          forceRefresh();
-        } catch (error) {
-          console.error("Error deleting internship:", error);
-          const errorMessage = typeof error === 'string' ? error : error?.message || "Failed to delete internship";
-          toast.error(errorMessage);
-        }
-      },
-    });
+  const handleDeleteInternship = (appId) => {
+    setDeleteReason('');
+    setDeleteInternshipModal({ visible: true, appId });
+  };
+
+  const confirmDeleteInternship = async () => {
+    const reason = deleteReason.trim();
+    if (reason.length < 10) {
+      toast.error("Please enter a reason (at least 10 characters)");
+      return;
+    }
+    setDeletingInternship(true);
+    try {
+      await dispatch(deleteInternship({ internshipId: deleteInternshipModal.appId, reason })).unwrap();
+      toast.success("Internship application deleted successfully!");
+      setDeleteInternshipModal({ visible: false, appId: null });
+      setDeleteReason('');
+      forceRefresh();
+    } catch (error) {
+      console.error("Error deleting internship:", error);
+      const errorMessage = typeof error === 'string' ? error : error?.message || "Failed to delete internship";
+      toast.error(errorMessage);
+    } finally {
+      setDeletingInternship(false);
+    }
   };
 
   const reportFileProps = {
@@ -875,6 +885,16 @@ const StudentProgressPage = () => {
                                                       style={{ ':hover': { backgroundColor: token.colorPrimaryBg, color: token.colorPrimary } }}
                                                     />
                                                   </Tooltip>
+                                                  <Tooltip title="Delete">
+                                                    <Button
+                                                      type="text"
+                                                      size="small"
+                                                      danger
+                                                      icon={<DeleteOutlined />}
+                                                      onClick={() => handleDeleteInternship(app.id)}
+                                                      className="rounded-lg"
+                                                    />
+                                                  </Tooltip>
                                                 </div>
                                               </div>
                                             </div>
@@ -1140,6 +1160,26 @@ const StudentProgressPage = () => {
       </AppModal>
 
       {/* Edit Internship Modal */}
+      <AppModal
+        title="Delete Internship Application"
+        open={deleteInternshipModal.visible}
+        onCancel={() => setDeleteInternshipModal({ visible: false, appId: null })}
+        onOk={confirmDeleteInternship}
+        okText="Delete"
+        okButtonProps={{ danger: true, loading: deletingInternship }}
+      >
+        <Text>This will remove the internship application. Please provide a reason for deleting it.</Text>
+        <Input.TextArea
+          className="mt-3"
+          rows={4}
+          maxLength={2000}
+          showCount
+          value={deleteReason}
+          onChange={(e) => setDeleteReason(e.target.value)}
+          placeholder="Reason for deletion (minimum 10 characters)"
+        />
+      </AppModal>
+
       <AppModal
         title="Edit Internship Application"
         open={editInternshipModal.visible}

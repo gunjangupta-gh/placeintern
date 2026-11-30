@@ -887,6 +887,14 @@ export class RejectJoiningLetterDto {
   reason: string;
 }
 
+export class DeleteInternshipDto {
+  @ApiProperty({ description: 'Reason for deleting the internship application' })
+  @IsString()
+  @MinLength(10, { message: 'Deletion reason must be at least 10 characters' })
+  @MaxLength(2000)
+  reason: string;
+}
+
 // ==================== File Upload DTOs ====================
 
 export class UploadVisitDocumentDto {

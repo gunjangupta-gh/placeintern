@@ -717,9 +717,9 @@ export const updateInternship = createAsyncThunk(
 
 export const deleteInternship = createAsyncThunk(
   'faculty/deleteInternship',
-  async (internshipId, { rejectWithValue }) => {
+  async ({ internshipId, reason }, { rejectWithValue }) => {
     try {
-      const response = await facultyService.deleteInternship(internshipId);
+      const response = await facultyService.deleteInternship(internshipId, reason);
       return { id: internshipId, ...response };
     } catch (error) {
       return rejectWithValue(error.response?.data?.message || 'Failed to delete internship');

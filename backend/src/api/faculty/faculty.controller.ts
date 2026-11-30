@@ -40,6 +40,7 @@ import {
   UploadVisitDocumentDto,
   UpdateStudentDto,
   UploadStudentDocumentDto,
+  DeleteInternshipDto,
 } from './dto';
 import {
   validateVisitDocument,
@@ -290,8 +291,8 @@ export class FacultyController {
   @Roles(Role.TEACHER, Role.FACULTY_COORDINATOR)
   @ApiOperation({ summary: 'Delete internship application' })
   @ApiResponse({ status: 200, description: 'Internship deleted successfully' })
-  async deleteInternship(@Param('id') id: string, @Req() req) {
-    return this.facultyService.deleteInternship(id, req.user.userId);
+  async deleteInternship(@Param('id') id: string, @Body() dto: DeleteInternshipDto, @Req() req) {
+    return this.facultyService.deleteInternship(id, req.user.userId, dto.reason);
   }
 
   // ==================== Monthly Report Actions ====================

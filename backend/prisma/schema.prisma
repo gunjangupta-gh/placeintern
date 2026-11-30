@@ -977,6 +977,11 @@ model InternshipApplication {
   internshipPhase InternshipPhase   @default(NOT_STARTED)
   isActive        Boolean           @default(true)
 
+  // Soft-delete tracking (set when a mentor/principal deletes the application)
+  deletedAt      DateTime?
+  deletedBy      String?
+  deletionReason String?
+
   // Industry Decision
   isSelected      Boolean   @default(false)
   selectionDate   DateTime?
@@ -997,7 +1002,7 @@ model InternshipApplication {
   opportunity   InternshipOpportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
 
   // Self-Identified Internship Fields
-  isSelfIdentified Boolean @default(false)
+  isSelfIdentified Boolean  @default(false)
   // Master company record (keeps naming consistent); companyName stays as a denormalized copy
   companyId        String?
   company          Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
@@ -2766,8 +2771,8 @@ model OpportunityBranch {
   branch        Branch                @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
   // Seats for THIS branch. Students compete only against their own branch.
-  positions     Int @default(1)
-  approvedCount Int @default(0)
+  positions       Int     @default(1)
+  approvedCount   Int     @default(0)
   // Applications (pending + confirmed) this branch accepts. null = same as positions.
   // Set higher than positions for a waiting list; applications are first-come-first-served.
   maxApplications Int?

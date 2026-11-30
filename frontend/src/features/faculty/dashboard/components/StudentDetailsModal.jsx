@@ -56,6 +56,7 @@ import {
   uploadJoiningLetter,
   deleteJoiningLetter,
   deleteMonthlyReport,
+  deleteInternship,
   uploadMonthlyReport,
   viewMonthlyReport,
   selectStudents,
@@ -91,6 +92,9 @@ const StudentDetailsModal = ({
   const dispatch = useDispatch();
   const [activeTab, setActiveTab] = useState('overview');
   const [isEditingInternship, setIsEditingInternship] = useState(false);
+  const [deleteInternshipVisible, setDeleteInternshipVisible] = useState(false);
+  const [deleteReason, setDeleteReason] = useState('');
+  const [deletingInternship, setDeletingInternship] = useState(false);
   const [editForm] = Form.useForm();
   const [visitModalVisible, setVisitModalVisible] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -283,6 +287,38 @@ const StudentDetailsModal = ({
 
   // Get effective internship data (local optimistic or original)
   const effectiveInternship = localInternshipData || internshipApp;
+
+  // Handle delete internship (requires a reason)
+  const handleDeleteInternship = () => {
+    if (!effectiveInternship?.id) {
+      toast.error('No internship application found for this student.');
+      return;
+    }
+    setDeleteReason('');
+    setDeleteInternshipVisible(true);
+  };
+
+  const confirmDeleteInternship = async () => {
+    const reason = deleteReason.trim();
+    if (reason.length < 10) {
+      toast.error('Please enter a reason (at least 10 characters)');
+      return;
+    }
+    setDeletingInternship(true);
+    try {
+      await dispatch(deleteInternship({ internshipId: effectiveInternship.id, reason })).unwrap();
+      toast.success('Internship application deleted successfully');
+      setDeleteInternshipVisible(false);
+      setDeleteReason('');
+      onRefresh?.();
+      onClose?.();
+    } catch (error) {
+      const errorMessage = typeof error === 'string' ? error : error?.message || 'Failed to delete internship';
+      toast.error(errorMessage);
+    } finally {
+      setDeletingInternship(false);
+    }
+  };
 
   // Handle edit internship
   const handleEditInternship = () => {
@@ -628,7 +664,10 @@ const StudentDetailsModal = ({
                   <div className="flex justify-between items-center">
                     <span className="font-semibold text-sm">Internship Details</span>
                     {!isEditingInternship && effectiveInternship?.id && (
-                      <Button type="text" size="small" icon={<EditOutlined />} onClick={handleEditInternship} className="text-xs">Edit</Button>
+                      <Space size={4}>
+                        <Button type="text" size="small" icon={<EditOutlined />} onClick={handleEditInternship} className="text-xs">Edit</Button>
+                        <Button type="text" size="small" danger icon={<DeleteOutlined />} onClick={handleDeleteInternship} className="text-xs">Delete</Button>
+                      </Space>
                     )}
                   </div>
                 }
@@ -1075,6 +1114,27 @@ const StudentDetailsModal = ({
             className="mb-0"
           />
         </Spin>
+      </AppModal>
+
+      {/* Delete Internship Modal */}
+      <AppModal
+        title="Delete Internship Application"
+        open={deleteInternshipVisible}
+        onCancel={() => setDeleteInternshipVisible(false)}
+        onOk={confirmDeleteInternship}
+        okText="Delete"
+        okButtonProps={{ danger: true, loading: deletingInternship }}
+      >
+        <Text>This will remove the internship application. Please provide a reason for deleting it.</Text>
+        <TextArea
+          className="mt-3"
+          rows={4}
+          maxLength={2000}
+          showCount
+          value={deleteReason}
+          onChange={(e) => setDeleteReason(e.target.value)}
+          placeholder="Reason for deletion (minimum 10 characters)"
+        />
       </AppModal>
 
       {/* Unified Visit Log Modal */}

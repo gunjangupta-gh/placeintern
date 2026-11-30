@@ -216,8 +216,8 @@ export const facultyService = {
     return response.data;
   },
 
-  async deleteInternship(internshipId) {
-    const response = await API.delete(`/faculty/internships/${internshipId}`);
+  async deleteInternship(internshipId, reason) {
+    const response = await API.delete(`/faculty/internships/${internshipId}`, { data: { reason } });
     return response.data;
   },
 

@@ -2242,7 +2242,7 @@ export class FacultyService {
   /**
    * Delete internship application (soft delete - sets isActive to false)
    */
-  async deleteInternship(id: string, facultyId: string) {
+  async deleteInternship(id: string, facultyId: string, reason: string) {
     const application = await this.prisma.internshipApplication.findUnique({
       where: { id },
       include: {
@@ -2273,12 +2273,18 @@ export class FacultyService {
       companyName: application.companyName,
       status: application.status,
       wasActive: application.isActive,
+      deletionReason: reason,
     };
 
     // Soft delete - set isActive to false instead of hard delete
     await this.prisma.internshipApplication.update({
       where: { id },
-      data: { isActive: false },
+      data: {
+        isActive: false,
+        deletedAt: new Date(),
+        deletedBy: facultyId,
+        deletionReason: reason,
+      },
     });
 
     // Get faculty for audit
@@ -2292,12 +2298,12 @@ export class FacultyService {
       userId: facultyId,
       userName: faculty?.name,
       userRole: faculty?.role || Role.TEACHER,
-      description: `Internship application deactivated for student: ${application.student?.user?.name}`,
+      description: `Internship application deactivated for student: ${application.student?.user?.name}. Reason: ${reason}`,
       category: AuditCategory.INTERNSHIP_WORKFLOW,
       severity: AuditSeverity.HIGH,
       institutionId: faculty?.institutionId || undefined,
       oldValues: deletedInfo,
-      newValues: { isActive: false },
+      newValues: { isActive: false, deletionReason: reason },
     }).catch(() => {});
 
     await this.cache.invalidateByTags(['applications', `application:${id}`]);
