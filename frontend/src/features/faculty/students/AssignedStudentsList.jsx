@@ -38,6 +38,7 @@ import {
   rollbackStudentOperation,
   viewMonthlyReport,
   deleteMonthlyReport,
+  deleteInternship,
 } from '../store/facultySlice';
 import ProfileAvatar from '../../../components/common/ProfileAvatar';
 import DeactivationConfirmModal from '../../../components/common/DeactivationConfirmModal';
@@ -145,6 +146,11 @@ const AssignedStudentsList = () => {
 
   // Internship edit modal (application being edited, or null when closed)
   const [editingApplication, setEditingApplication] = useState(null);
+
+  // Internship delete (requires a reason)
+  const [deleteInternshipModal, setDeleteInternshipModal] = useState({ visible: false, appId: null });
+  const [deleteReason, setDeleteReason] = useState('');
+  const [deletingInternship, setDeletingInternship] = useState(false);
 
   // Student documents (read-only list, same as the principal's Documents tab)
   const [studentDocuments, setStudentDocuments] = useState([]);
@@ -289,6 +295,27 @@ const AssignedStudentsList = () => {
   const handleRefresh = useCallback(() => {
     dispatch(fetchAssignedStudents({ forceRefresh: true }));
   }, [dispatch]);
+
+  const confirmDeleteInternship = async () => {
+    const reason = deleteReason.trim();
+    if (reason.length < 10) {
+      toast.error('Please enter a reason (at least 10 characters)');
+      return;
+    }
+    setDeletingInternship(true);
+    try {
+      await dispatch(deleteInternship({ internshipId: deleteInternshipModal.appId, reason })).unwrap();
+      toast.success('Internship application deleted successfully');
+      setDeleteInternshipModal({ visible: false, appId: null });
+      setDeleteReason('');
+      handleRefresh();
+    } catch (error) {
+      const errorMessage = typeof error === 'string' ? error : error?.message || 'Failed to delete internship';
+      toast.error(errorMessage);
+    } finally {
+      setDeletingInternship(false);
+    }
+  };
 
   // Get active internship application for the selected student
   const getActiveApplication = useCallback(() => {
@@ -883,6 +910,19 @@ const AssignedStudentsList = () => {
                       >
                         Edit
                       </Button>
+                      <Button
+                        type="link"
+                        size="small"
+                        danger
+                        icon={<DeleteOutlined />}
+                        style={{ padding: 0, height: 'auto' }}
+                        onClick={() => {
+                          setDeleteReason('');
+                          setDeleteInternshipModal({ visible: true, appId: app.id });
+                        }}
+                      >
+                        Delete
+                      </Button>
                     </div>
                   </div>
 
@@ -1404,6 +1444,27 @@ const AssignedStudentsList = () => {
             </Upload>
           </Form.Item>
         </Form>
+      </AppModal>
+
+      {/* Delete Internship Modal */}
+      <AppModal
+        title="Delete Internship Application"
+        open={deleteInternshipModal.visible}
+        onCancel={() => setDeleteInternshipModal({ visible: false, appId: null })}
+        onOk={confirmDeleteInternship}
+        okText="Delete"
+        okButtonProps={{ danger: true, loading: deletingInternship }}
+      >
+        <Text>This will remove the internship application. Please provide a reason for deleting it.</Text>
+        <Input.TextArea
+          style={{ marginTop: 12 }}
+          rows={4}
+          maxLength={2000}
+          showCount
+          value={deleteReason}
+          onChange={(e) => setDeleteReason(e.target.value)}
+          placeholder="Reason for deletion (minimum 10 characters)"
+        />
       </AppModal>
 
       {/* Edit Student Modal */}
