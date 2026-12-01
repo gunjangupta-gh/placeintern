@@ -19,6 +19,10 @@ import {
   JoiningLettersCard,
   IncompleteInternshipDetailsModal,
 } from './components';
+import { useSelector } from 'react-redux';
+import FdpFeedbackModal, {
+  FDP_FEEDBACK_ROLES,
+} from '../../../components/modals/FdpFeedbackModal';
 import QuickVisitModal from '../visits/QuickVisitModal';
 import UnifiedVisitLogModal from '../visits/UnifiedVisitLogModal';
 
@@ -33,6 +37,7 @@ const FacultyDashboard = () => {
 
   const navigate = useNavigate();
   const { token } = theme.useToken();
+  const userRole = useSelector((state) => state.auth?.user?.role);
 
   // Use custom hook for dashboard data with SWR
   const {
@@ -259,6 +264,9 @@ const FacultyDashboard = () => {
 
       {/* Reminder: mentees whose internship type / stipend / fee is not filled in (teachers only) */}
       <IncompleteInternshipDetailsModal />
+
+      {/* FDP training feedback form prompt (shown once per login session) */}
+      {FDP_FEEDBACK_ROLES.includes(userRole) && <FdpFeedbackModal />}
 
       {/* Unified Visit Log Modal */}
       <UnifiedVisitLogModal

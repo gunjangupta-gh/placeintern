@@ -25,8 +25,8 @@ import {
   VisitsByTypePieChart,
   TopIndustriesList,
   CourseWiseFacultyTable,
-  FdpFeedbackModal,
 } from './components';
+import FdpFeedbackModal from '../../../components/modals/FdpFeedbackModal';
 
 const { Text } = Typography;
 

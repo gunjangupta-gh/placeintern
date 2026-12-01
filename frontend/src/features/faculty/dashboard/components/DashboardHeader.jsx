@@ -4,11 +4,17 @@ import {
   UserOutlined,
   ReloadOutlined,
 } from '@ant-design/icons';
+import { useSelector } from 'react-redux';
+import {
+  FdpFeedbackButton,
+  FDP_FEEDBACK_ROLES,
+} from '../../../../components/modals/FdpFeedbackModal';
 
 const { Title, Paragraph } = Typography;
 
 const DashboardHeader = ({ facultyName, stats, onRefresh, loading, lastFetched }) => {
   const { token } = theme.useToken();
+  const role = useSelector((state) => state.auth?.user?.role);
   
   const currentDate = new Date().toLocaleDateString('en-US', {
     weekday: 'long',
@@ -38,6 +44,7 @@ const DashboardHeader = ({ facultyName, stats, onRefresh, loading, lastFetched }
       </div>
 
       <div className="flex items-center gap-3">
+        {FDP_FEEDBACK_ROLES.includes(role) && <FdpFeedbackButton />}
         <Tooltip title="Refresh Data">
           <Button
             icon={<ReloadOutlined spin={loading} />}

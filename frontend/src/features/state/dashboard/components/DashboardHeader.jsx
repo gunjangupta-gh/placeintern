@@ -1,6 +1,7 @@
 import React from 'react';
 import { Typography, Button, DatePicker } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
+import { FdpFeedbackButton } from '../../../../components/modals/FdpFeedbackModal';
 
 const { Title, Text } = Typography;
 
@@ -29,6 +30,8 @@ const DashboardHeader = ({
           className="w-56 h-9 rounded-lg"
           allowClear
         />
+
+        <FdpFeedbackButton className="!h-9" />
 
         <Button
           type="primary"
