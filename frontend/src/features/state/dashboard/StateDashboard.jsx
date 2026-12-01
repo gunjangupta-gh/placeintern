@@ -25,6 +25,7 @@ import {
   VisitsByTypePieChart,
   TopIndustriesList,
   CourseWiseFacultyTable,
+  FdpFeedbackModal,
 } from './components';
 
 const { Text } = Typography;
@@ -109,6 +110,8 @@ const StateDashboard = () => {
 
   return (
     <div className="state-dashboard p-4 md:p-6 bg-background min-h-screen">
+      <FdpFeedbackModal />
+
       {/* Header */}
       <DashboardHeader
         onRefresh={handleRefresh}

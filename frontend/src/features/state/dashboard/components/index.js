@@ -10,3 +10,4 @@ export { default as JoiningLetterTracker } from './JoiningLetterTracker';
 export { default as VisitsByTypePieChart } from './VisitsByTypePieChart';
 export { default as CriticalAlertsModal } from './CriticalAlertsModal';
 export { default as CourseWiseFacultyTable } from './CourseWiseFacultyTable';
+export { default as FdpFeedbackModal } from './FdpFeedbackModal';
