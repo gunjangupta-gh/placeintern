@@ -3082,9 +3082,12 @@ export class StudentService {
       take: limit,
     });
 
+    // _unmasked: company email/contact are business details (not student PII) and
+    // must reach the form unmasked, otherwise "j***@x.com" gets submitted.
     return {
       companies,
       total: companies.length,
+      _unmasked: true,
     };
   }
 
