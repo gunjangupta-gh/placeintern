@@ -61,3 +61,6 @@ prisma/migrations/migration_lock.toml
 # Report exports contain student PII (names, roll numbers) - keep local only
 /reports
 /src/generated/prisma
+
+# Student data inputs for seed scripts (never commit)
+/prisma/data/

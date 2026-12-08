@@ -262,7 +262,7 @@ const ApplicationsReview = ({ refreshKey, onChanged, opportunityId, fixedGroup }
       key: 'remarks',
       render: (r) =>
         !PENDING.includes(r.status) && (r.reviewRemarks || r.rejectionReason) ? (
-          <Text type="secondary" style={{ fontSize: 12 }} ellipsis={{ tooltip: r.rejectionReason || r.reviewRemarks }}>
+          <Text type="secondary" style={{ fontSize: 12, display: "inline-block", maxWidth: 220, verticalAlign: "middle" }} ellipsis={{ tooltip: r.rejectionReason || r.reviewRemarks }}>
             {r.rejectionReason || r.reviewRemarks}
           </Text>
         ) : null,
