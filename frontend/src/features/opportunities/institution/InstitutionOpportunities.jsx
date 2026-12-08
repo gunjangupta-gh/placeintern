@@ -104,7 +104,16 @@ const InstitutionOpportunities = () => {
   const fetchIncomplete = useCallback((p) => opportunityService.institutionIncompleteProfiles(base, p), [base]);
 
   const opportunityColumns = (col) => [
-    { title: 'Company', dataIndex: ['company', 'name'], ...col('company') },
+    {
+      title: 'Company',
+      dataIndex: ['company', 'name'],
+      ...col('company'),
+      render: (t) => (
+        <Tooltip title={t}>
+          <span style={{ display: "inline-block", maxWidth: 240, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "middle" }}>{t}</span>
+        </Tooltip>
+      ),
+    },
     { title: 'District', dataIndex: 'district', ...col('district') },
     {
       title: 'Stipend (your branch)',
@@ -112,7 +121,7 @@ const InstitutionOpportunities = () => {
       ...col('stipend'),
       render: (_, r) => formatMyBranchStipend(r),
     },
-    { title: 'Branches', dataIndex: 'branches', render: (b) => b.map((x) => <Tag key={x.id} color={x.approvedCount >= x.positions ? 'red' : undefined}>{x.code} {x.approvedCount}/{x.positions}</Tag>) },
+    { title: 'Branches', dataIndex: 'branches', render: (b) => <div style={{ maxWidth: 280 }}>{b.map((x) => <Tag key={x.id} style={{ marginBottom: 2 }} color={x.approvedCount >= x.positions ? 'red' : undefined}>{x.code} {x.approvedCount}/{x.positions}</Tag>)}</div> },
     { title: 'Seats left', ...col('seatsLeft'), render: (_, r) => `${r.seatsLeft} of ${r.positions}` },
     { title: 'Deadline', dataIndex: 'applicationDeadline', ...col('deadline'), render: formatDate },
     { title: 'Status', dataIndex: 'status', ...col('status'), render: (s) => <Tag color={STATUS_COLOR[s]}>{statusLabel(s)}</Tag> },

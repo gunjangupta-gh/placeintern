@@ -71,7 +71,11 @@ const OpportunityTable = ({ refreshKey, onChanged }) => {
       title: 'Company',
       dataIndex: ['company', 'name'],
       ...col('company'),
-      render: (t, r) => <a onClick={() => navigate(`/app/internship-opportunities/${r.id}`)}>{t}</a>,
+      render: (t, r) => (
+        <Tooltip title={t}>
+          <a onClick={() => navigate(`/app/internship-opportunities/${r.id}`)} style={{ display: "inline-block", maxWidth: 240, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "middle" }}>{t}</a>
+        </Tooltip>
+      ),
     },
     { title: 'District', dataIndex: 'district', ...col('district') },
     {
@@ -85,15 +89,18 @@ const OpportunityTable = ({ refreshKey, onChanged }) => {
         <Tooltip title="Branch: selected / positions. Hover a branch for its applications.">Branch-wise positions</Tooltip>
       ),
       dataIndex: 'branches',
-      render: (b) =>
-        b.map((x) => (
+      render: (b) => (
+        <div style={{ maxWidth: 280 }}>
+          {b.map((x) => (
           <Tooltip
             key={x.id}
             title={`${x.name}: ${x.approvedCount} selected of ${x.positions} positions · ${x.appliedCount}/${x.applicationLimit} applications`}
           >
-            <Tag color={x.seatsLeft === 0 ? 'red' : undefined}>{x.code} {x.approvedCount}/{x.positions}</Tag>
+            <Tag color={x.seatsLeft === 0 ? 'red' : undefined} style={{ marginBottom: 2 }}>{x.code} {x.approvedCount}/{x.positions}</Tag>
           </Tooltip>
-        )),
+          ))}
+        </div>
+      ),
     },
     {
       title: (
