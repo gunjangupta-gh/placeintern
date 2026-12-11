@@ -81,14 +81,11 @@ export class LruCacheService implements OnModuleInit, OnApplicationShutdown {
       password: redisPassword,
       lazyConnect: true, // Don't connect immediately, wait for first command
       retryStrategy: (times) => {
-        // Stop retrying after 10 attempts (exponential backoff caps at ~30s)
-        if (times > 10) {
-          this.logger.warn('Redis: Max retry attempts reached, stopping reconnection');
-          return null; // Stop retrying
-        }
-        const delay = Math.min(times * 1000, 30000); // Max 30 seconds between retries
-        return delay;
+        // Never give up: returning null makes ioredis stop reconnecting permanently,
+        // which required a manual pm2 reload. Back off up to 10s and keep trying.
+        return Math.min(times * 500, 10000);
       },
+      reconnectOnError: (err) => /READONLY|ETIMEDOUT|ECONNRESET|EPIPE/.test(err.message),
       enableOfflineQueue: false,
       maxRetriesPerRequest: 3, // Allow a few retries for transient failures
       connectTimeout: 10000, // 10 second connection timeout (increased for DragonflyDB)

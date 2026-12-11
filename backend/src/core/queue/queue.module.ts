@@ -89,16 +89,17 @@ const queueLogger = new Logger('QueueModule');
           keepAlive: 30000, // Send keepalive every 30 seconds
           noDelay: true, // Disable Nagle's algorithm for lower latency
           // Retry strategy - stop after fewer attempts in development
+          // Never give up in production: returning null leaves BullMQ permanently disconnected.
           retryStrategy: (times: number) => {
-            const maxRetries = process.env.NODE_ENV === 'production' ? 10 : 3;
-            if (times > maxRetries) {
-              if (times === maxRetries + 1) {
-                queueLogger.warn(`Redis connection failed after ${maxRetries} attempts. Queues will be disabled.`);
+            if (process.env.NODE_ENV !== 'production' && times > 3) {
+              if (times === 4) {
+                queueLogger.warn('Redis connection failed after 3 attempts. Queues will be disabled.');
               }
-              return null; // Stop retrying
+              return null;
             }
-            return Math.min(times * 1000, 30000); // Max 30 seconds
+            return Math.min(times * 500, 10000);
           },
+          reconnectOnError: (err: Error) => /READONLY|ETIMEDOUT|ECONNRESET|EPIPE/.test(err.message),
           // Suppress errors when Redis is unavailable in development
           lazyConnect: process.env.NODE_ENV !== 'production',
         });

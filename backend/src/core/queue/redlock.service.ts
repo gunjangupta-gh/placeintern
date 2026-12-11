@@ -37,13 +37,14 @@ export class RedlockService implements OnModuleInit, OnApplicationShutdown {
       enableReadyCheck: true,
       keepAlive: 30000, // Send keepalive every 30 seconds
       noDelay: true, // Disable Nagle's algorithm for lower latency
+      // Never give up in production: returning null leaves the client permanently dead.
       retryStrategy: (times) => {
-        const maxRetries = process.env.NODE_ENV === 'production' ? 10 : 3;
-        if (times > maxRetries) {
-          return null; // Stop retrying
+        if (process.env.NODE_ENV !== 'production' && times > 3) {
+          return null;
         }
-        return Math.min(times * 1000, 30000);
+        return Math.min(times * 500, 10000);
       },
+      reconnectOnError: (err) => /READONLY|ETIMEDOUT|ECONNRESET|EPIPE/.test(err.message),
     });
 
     this.redis.on('ready', () => {

@@ -83,11 +83,8 @@ export class BotCacheService implements OnModuleInit, OnModuleDestroy {
       this.redis = new Redis(redisUrl, {
         maxRetriesPerRequest: 3,
         retryStrategy: (times) => {
-          if (times > 3) {
-            this.logger.warn('Redis connection failed, using memory cache fallback');
-            return null;
-          }
-          return Math.min(times * 100, 3000);
+          // Keep reconnecting; memory cache is used as fallback meanwhile.
+          return Math.min(times * 500, 10000);
         },
         lazyConnect: true,
       });
