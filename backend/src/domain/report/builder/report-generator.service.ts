@@ -841,7 +841,6 @@ export class ReportGeneratorService {
         district: true,
         state: true,
         pinCode: true,
-        profileImage: true,
         currentYear: true,
         user: {
           select: {
@@ -883,7 +882,6 @@ export class ReportGeneratorService {
         district: s.district,
         state: s.state,
         pinCode: s.pinCode,
-        profileImage: s.profileImage,
       };
 
       const row: Record<string, unknown> = {
@@ -961,7 +959,6 @@ export class ReportGeneratorService {
         district: true,
         state: true,
         pinCode: true,
-        profileImage: true,
         user: {
           select: {
             name: true,
@@ -1060,7 +1057,6 @@ export class ReportGeneratorService {
         s.district,
         s.state,
         s.pinCode,
-        s.profileImage,
       ];
       const filled = values.filter(isFilled).length;
       a.totalStudents++;

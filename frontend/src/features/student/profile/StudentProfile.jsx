@@ -245,7 +245,6 @@ export default function StudentProfile() {
       { key: "category", label: "Category" },
       { key: "admissionType", label: "Admission Type" },
       { key: "dob", label: "Date of Birth" },
-      { key: "profileImage", label: "Profile Photo" },
     ];
 
     // name/email/contact live on student.user (email/phoneNo) in the API response

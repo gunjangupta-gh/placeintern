@@ -1,7 +1,8 @@
 /**
  * Fields counted towards student profile completion.
- * Mirrors the editable fields on the student profile page
+ * Mirrors the required fields on the student profile page
  * (frontend/src/features/student/profile/StudentProfile.jsx).
+ * The profile photo is optional and intentionally NOT counted.
  */
 export const STUDENT_PROFILE_FIELDS = [
   { key: 'name', label: 'Name' },
@@ -19,7 +20,6 @@ export const STUDENT_PROFILE_FIELDS = [
   { key: 'district', label: 'District' },
   { key: 'state', label: 'State' },
   { key: 'pinCode', label: 'Pin Code' },
-  { key: 'profileImage', label: 'Profile Photo' },
 ] as const;
 
 export const profileFieldColumnId = (key: string) => `has_${key}`;

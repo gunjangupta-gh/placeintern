@@ -6,9 +6,9 @@
  * Definitions (mirror the Report Builder "College-wise Compliance Summary",
  * report-generator.service.ts -> generateCollegeWiseSummaryReport):
  *   - Total students      : students whose user account is active (use --include-inactive for all)
- *   - Profile complete    : all 16 STUDENT_PROFILE_FIELDS filled (name, email, phone, dob, gender, category,
+ *   - Profile complete    : all 15 STUDENT_PROFILE_FIELDS filled (name, email, phone, dob, gender, category,
  *                           admissionType, parentName, parentContact, address, city, tehsil, district,
- *                           state, pinCode, profileImage). Partial = 1-15 filled, not started = 0.
+ *                           state, pinCode; the profile photo is optional). Partial = 1-14 filled, not started = 0.
  *   - Has internship      : student has at least one application that is not soft-deleted and not WITHDRAWN.
  *                           Self-identified = isSelfIdentified; State opportunity = has opportunityId.
  *   - State-opportunity applicants by branch : distinct students with a state-opportunity application,
@@ -98,7 +98,6 @@ async function main() {
         district: true,
         state: true,
         pinCode: true,
-        profileImage: true,
         user: { select: { name: true, email: true, phoneNo: true, dob: true, branchName: true } },
         branch: { select: { name: true } },
         Institution: { select: { name: true, code: true } },
@@ -183,7 +182,7 @@ async function main() {
     for (const s of students) {
       const v = [
         s.user?.name, s.user?.email, s.user?.phoneNo, s.user?.dob, s.gender, s.category, s.admissionType,
-        s.parentName, s.parentContact, s.address, s.city, s.tehsil, s.district, s.state, s.pinCode, s.profileImage,
+        s.parentName, s.parentContact, s.address, s.city, s.tehsil, s.district, s.state, s.pinCode,
       ];
       if (v.length !== STUDENT_PROFILE_FIELDS.length) throw new Error('Profile field list out of sync with report builder');
       const filled = v.filter(isFilled).length;
@@ -222,7 +221,7 @@ async function main() {
     console.log(`Scope: ${flag('include-inactive') ? 'all' : 'active'} students${institutionId ? ` of institution ${institutionId}` : ''}\n`);
     console.log(`  ${'Total students'.padEnd(46)} ${String(total).padStart(7)}`);
 
-    console.log('\nProfile completion (16 fields)');
+    console.log('\nProfile completion (15 fields; profile photo is optional)');
     line('Complete', complete, total);
     line('Partial', partial, total);
     line('Not started', notStarted, total);
@@ -502,7 +501,7 @@ async function buildDocx(d: ReportData): Promise<Buffer> {
         h1('1. Key Figures at a Glance'),
         table(['Metric', 'Count', '% of students'], [
           [`Total students (${d.scope.startsWith('all') ? 'all' : 'active'})`, num(T), '100%'],
-          ['Profile complete (all 16 fields)', num(d.profile.complete), pc(d.profile.complete, T)],
+          ['Profile complete (all 15 fields)', num(d.profile.complete), pc(d.profile.complete, T)],
           ['Have an internship (self-identified or state)', num(d.internship.any), pc(d.internship.any, T)],
           ['Selected in a state opportunity', num(d.stateActive.selectedStudents), pc(d.stateActive.selectedStudents, T)],
           ['Mentor assigned', num(d.mentor.assigned), pc(d.mentor.assigned, T)],
@@ -510,7 +509,7 @@ async function buildDocx(d: ReportData): Promise<Buffer> {
         blank(),
 
         h1('2. Profile Completion'),
-        intro('A profile is complete when all 16 profile fields are filled (name, email, phone, date of birth, gender, category, admission type, parent name and contact, address, city, tehsil, district, state, pin code and profile photo).'),
+        intro('A profile is complete when all 15 profile fields are filled (name, email, phone, date of birth, gender, category, admission type, parent name and contact, address, city, tehsil, district, state and pin code). The profile photo is optional and not counted.'),
         table(['Status', 'Students', '% of students'], [
           ['Complete', num(d.profile.complete), pc(d.profile.complete, T)],
           ['Partial', num(d.profile.partial), pc(d.profile.partial, T)],
@@ -524,7 +523,7 @@ async function buildDocx(d: ReportData): Promise<Buffer> {
             ...d.collegePending.map((c) => [c.college, num(c.total), num(c.profilePending), pc(c.profilePending, c.total), num(c.noIntern), pc(c.noIntern, c.total)]),
             ['Total', num(d.collegePending.reduce((x, c) => x + c.total, 0)), num(d.collegePending.reduce((x, c) => x + c.profilePending, 0)), '', num(d.collegePending.reduce((x, c) => x + c.noIntern, 0)), ''],
           ], [3660, 1000, 1300, 900, 1300, 1200], true),
-          note('All colleges, sorted by most pending profiles; the totals match the overall student count. Profile pending = profile not fully complete (all 16 fields). "No internship" counts students at that college with no active self-identified or state-opportunity internship application.'),
+          note('All colleges, sorted by most pending profiles; the totals match the overall student count. Profile pending = profile not fully complete (all 15 fields). "No internship" counts students at that college with no active self-identified or state-opportunity internship application.'),
         ] : []),
 
         h1('3. Internship Status'),

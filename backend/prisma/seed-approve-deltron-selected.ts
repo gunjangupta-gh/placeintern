@@ -4,8 +4,13 @@
  *
  * Input is a CSV derived from that PDF (default: prisma/data/deltron-selection-result.csv,
  * columns: institution,sr,name,branch,roll,result,plant,candidateId). Only rows whose
- * result is "Selected" are acted on. "Not selected" / "Result awaited" rows are left untouched
- * (they are NOT rejected by this script).
+ * result is "Selected" are approved. The other rows are handled only for students who already
+ * have a PENDING application on the Deltron/CDIL opportunity:
+ *   - "Not selected"    -> application set to REJECTED (reason stored as rejectionReason/reviewRemarks)
+ *   - "Result awaited"  -> application kept/put UNDER_REVIEW (APPLIED/SHORTLISTED become UNDER_REVIEW)
+ * No application is created for these students, and a non-selected student who is already
+ * approved is reported as CONFLICT_ALREADY_APPROVED and left alone. Use --selected-only to skip
+ * all non-selected rows.
  *
  * For every selected student the script:
  *   1. Finds the student - by roll number (User.rollNumber). Rows with no roll number in the
@@ -44,6 +49,10 @@
  *   --file=<path>            CSV to read
  *   --company=<a,b,c>        company-name terms, any match (default "Deltron,Continental Device,CDIL")
  *   --opportunity-id=<uuid>  restrict to one opportunity (overrides --company)
+ *   --refresh-remarks        for applications this script already approved, rewrite the remark with the
+ *                            plant / code from the CSV (e.g. after a corrected PDF); nothing else changes
+ *   --selected-only          only approve selected students; do not reject / re-open the others
+ *   --reject-reason=<text>   reason stored when rejecting "Not selected" students
  *   --no-walk-in             do NOT create applications for selected students who have none
  *   --ignore-seats           approve even if the branch has no seats / is not listed on the opportunity
  *   --remarks=<text>         reviewRemarks to store
@@ -66,6 +75,7 @@ import { getTotalExpectedReports, getTotalExpectedVisits } from '../src/common/u
 const DEFAULT_FILE = path.join(__dirname, 'data', 'deltron-selection-result.csv');
 // Deltron is the trade name of Continental Device India Pvt. Ltd. (CDIL); match any of these.
 const DEFAULT_COMPANY_TERMS = ['Deltron', 'Continental Device', 'CDIL'];
+const DEFAULT_REJECT_REASON = 'Not selected in Deltron (CDIL) interview, 6 Dec 2026';
 const DEFAULT_REMARKS = 'Approved via Deltron (CDIL) interview selection result, 6 Dec 2026 (seed script)';
 
 // PDF institution name -> keywords that must ALL appear (lower-case) in the DB institution name.
@@ -91,6 +101,9 @@ interface ParsedArgs {
   opportunityId: string | null;
   ignoreSeats: boolean;
   walkIn: boolean;
+  selectedOnly: boolean;
+  rejectReason: string;
+  refreshRemarks: boolean;
   remarks: string;
 }
 
@@ -108,6 +121,14 @@ interface CsvRow {
 type RowStatus =
   | 'WOULD_APPROVE'
   | 'APPROVED'
+  | 'WOULD_REJECT'
+  | 'REJECTED'
+  | 'WOULD_SET_UNDER_REVIEW'
+  | 'SET_UNDER_REVIEW'
+  | 'NO_CHANGE'
+  | 'CONFLICT_ALREADY_APPROVED'
+  | 'WOULD_UPDATE_REMARKS'
+  | 'REMARKS_UPDATED'
   | 'WOULD_CREATE_AND_APPROVE'
   | 'CREATED_AND_APPROVED'
   | 'ALREADY_APPROVED'
@@ -147,6 +168,9 @@ function parseArgs(): ParsedArgs {
     opportunityId: val('opportunity-id') ?? null,
     ignoreSeats: args.includes('--ignore-seats'),
     walkIn: !args.includes('--no-walk-in'),
+    selectedOnly: args.includes('--selected-only'),
+    rejectReason: val('reject-reason') ?? DEFAULT_REJECT_REASON,
+    refreshRemarks: args.includes('--refresh-remarks'),
     remarks: val('remarks') ?? DEFAULT_REMARKS,
   };
 }
@@ -242,11 +266,12 @@ async function main() {
   const selected = allRows.filter((r) => r.result.toLowerCase() === 'selected');
   console.log(`\n${dryRun ? '[DRY RUN] ' : ''}Deltron selection -> approve applications`);
   console.log(`CSV: ${args.file}`);
-  console.log(`Rows: ${allRows.length} total, ${selected.length} selected, ${allRows.length - selected.length} not acted on (not selected / result awaited)`);
+  console.log(`Rows: ${allRows.length} total: ${selected.length} selected (approve), ${allRows.filter((r) => r.result.toLowerCase() === 'not selected').length} not selected (reject), ${allRows.filter((r) => r.result.toLowerCase() === 'result awaited').length} result awaited (keep under review)${args.selectedOnly ? ' - non-selected rows skipped (--selected-only)' : ''}`);
   console.log(`Target: ${args.opportunityId ? `opportunity ${args.opportunityId}` : `company name/alias contains any of: ${args.companyTerms.join(', ')}`}`);
   if (args.ignoreSeats) console.log('NOTE: --ignore-seats is on, seat limits will not block approvals');
 
-  const dupRolls = selected.map((r) => r.roll).filter(Boolean);
+  const work = args.selectedOnly ? selected : allRows;
+  const dupRolls = work.map((r) => r.roll).filter(Boolean);
   const dups = dupRolls.filter((r, i) => dupRolls.indexOf(r) !== i);
   if (dups.length) throw new Error(`Duplicate roll numbers in CSV: ${[...new Set(dups)].join(', ')}`);
 
@@ -256,7 +281,7 @@ async function main() {
 
   try {
     // ---- Load candidate students -------------------------------------------------------
-    const rolls = selected.map((r) => r.roll).filter(Boolean);
+    const rolls = work.map((r) => r.roll).filter(Boolean);
     const userSelect = {
       id: true,
       name: true,
@@ -277,7 +302,7 @@ async function main() {
     }
 
     // Students for the name fallback (only institutions of rows with no roll number)
-    const noRoll = selected.filter((r) => !r.roll);
+    const noRoll = work.filter((r) => !r.roll);
     const byInstitutionName = new Map<string, any[]>();
     if (noRoll.length) {
       const institutions = await prisma.institution.findMany({ select: { id: true, name: true } });
@@ -302,7 +327,7 @@ async function main() {
       select: { id: true, title: true, description: true, district: true, status: true },
     });
 
-    for (const row of selected) {
+    for (const row of work) {
       const base: ReportRow = {
         institution: row.institution,
         name: row.name,
@@ -373,12 +398,50 @@ async function main() {
           select: {
             id: true,
             status: true,
+            reviewRemarks: true,
             appliedDate: true,
             opportunity: { select: { id: true, title: true, description: true, district: true } },
           },
           orderBy: { appliedDate: 'desc' },
         });
         const label = (a: (typeof apps)[number]) => a.opportunity!.title;
+
+        // Not selected / result awaited: only update pending applications that already exist
+        const outcomeText = row.result.toLowerCase();
+        if (outcomeText !== 'selected') {
+          const reject = outcomeText === 'not selected';
+          const pend = apps.filter((a) => PENDING_DECISION_STATUSES.includes(a.status));
+          const first = pend[0] ?? apps[0];
+          const octx = first ? { applicationId: first.id, opportunity: label(first), previousStatus: first.status } : {};
+          if (apps.length === 0) {
+            push('NO_APPLICATION', 'no application to update (none created for non-selected students)');
+            continue;
+          }
+          if (pend.length === 0) {
+            const conf = apps.some((a) => CONFIRMED_STATUSES.includes(a.status));
+            push(conf ? 'CONFLICT_ALREADY_APPROVED' : 'NOT_PENDING', conf ? `PDF says "${row.result}" but the application is ${apps[0].status}; left untouched` : `application is ${apps[0].status}; nothing to change`, octx);
+            continue;
+          }
+          const targets = reject ? pend : pend.filter((a) => a.status !== ApplicationStatus.UNDER_REVIEW);
+          if (targets.length === 0) {
+            push('NO_CHANGE', 'already under review', octx);
+            continue;
+          }
+          const noteFrom = targets.map((t) => t.status).join('/') + (reject ? ' -> REJECTED' : ' -> UNDER_REVIEW');
+          if (dryRun) {
+            push(reject ? 'WOULD_REJECT' : 'WOULD_SET_UNDER_REVIEW', noteFrom, octx);
+          } else {
+            const now = new Date();
+            const res = await prisma.internshipApplication.updateMany({
+              where: { id: { in: targets.map((t) => t.id) }, status: { in: PENDING_DECISION_STATUSES } },
+              data: reject
+                ? { status: ApplicationStatus.REJECTED, isSelected: false, rejectionReason: args.rejectReason, reviewRemarks: args.rejectReason, reviewedAt: now, reviewedDate: now }
+                : { status: ApplicationStatus.UNDER_REVIEW },
+            });
+            push(reject ? 'REJECTED' : 'SET_UNDER_REVIEW', `${noteFrom} (${res.count} updated)`, octx);
+          }
+          continue;
+        }
         let app: (typeof apps)[number] | null = null;
         let opportunityId = '';
         let oppTitle = '';
@@ -403,6 +466,18 @@ async function main() {
           oppTitle = cands[0].title;
         }
         const confirmed = walkIn ? [] : apps.filter((a) => CONFIRMED_STATUSES.includes(a.status));
+        const remarkFor = () => (row.candidateId ? `${args.remarks} [${row.candidateId}${row.plant ? `, ${row.plant} plant` : ''}]` : args.remarks);
+        if (confirmed.length && args.refreshRemarks && confirmed[0].reviewRemarks?.startsWith(args.remarks) && confirmed[0].reviewRemarks !== remarkFor()) {
+          const cctx = { applicationId: confirmed[0].id, opportunity: label(confirmed[0]), previousStatus: confirmed[0].status };
+          const note = `remark: "${confirmed[0].reviewRemarks.slice(args.remarks.length).trim()}" -> "${remarkFor().slice(args.remarks.length).trim()}"`;
+          if (dryRun) {
+            push('WOULD_UPDATE_REMARKS', note, cctx);
+          } else {
+            await prisma.internshipApplication.update({ where: { id: confirmed[0].id }, data: { reviewRemarks: remarkFor() } });
+            push('REMARKS_UPDATED', note, cctx);
+          }
+          continue;
+        }
         if (confirmed.length) {
           push('ALREADY_APPROVED', `already ${confirmed[0].status}`, { applicationId: confirmed[0].id, opportunity: label(confirmed[0]), previousStatus: confirmed[0].status });
           continue;
@@ -544,7 +619,7 @@ async function main() {
                 selectionDate: now,
                 reviewedAt: now,
                 reviewedDate: now,
-                reviewRemarks: row.candidateId ? `${args.remarks} [${row.candidateId}${row.plant ? `, ${row.plant} plant` : ''}]` : args.remarks,
+                reviewRemarks: remarkFor(),
                 rejectionReason: null,
                 startDate: start,
                 endDate: end,
@@ -603,7 +678,7 @@ async function main() {
   const counts: Record<string, number> = {};
   for (const r of report) counts[r.status] = (counts[r.status] ?? 0) + 1;
   const reportPath = await writeExcelReport(report, dryRun);
-  console.log(`\n${dryRun ? 'DRY RUN - nothing was changed.' : 'Done.'} Result per selected student:`);
+  console.log(`\n${dryRun ? 'DRY RUN - nothing was changed.' : 'Done.'} Result per student row:`);
   for (const [k, v] of Object.entries(counts).sort()) console.log(`  ${k.padEnd(26)} ${v}`);
   const byInst: Record<string, Record<string, number>> = {};
   for (const r of report) {
@@ -612,7 +687,7 @@ async function main() {
   }
   console.log('\nBy institution:');
   for (const [inst, c] of Object.entries(byInst)) console.log(`  ${inst}: ${Object.entries(c).map(([k, v]) => `${k}=${v}`).join(', ')}`);
-  const problems = report.filter((r) => !['WOULD_APPROVE', 'APPROVED', 'ALREADY_APPROVED', 'WOULD_CREATE_AND_APPROVE', 'CREATED_AND_APPROVED'].includes(r.status));
+  const problems = report.filter((r) => !['WOULD_APPROVE', 'APPROVED', 'ALREADY_APPROVED', 'WOULD_REJECT', 'REJECTED', 'WOULD_SET_UNDER_REVIEW', 'SET_UNDER_REVIEW', 'NO_CHANGE', 'WOULD_UPDATE_REMARKS', 'REMARKS_UPDATED', 'WOULD_CREATE_AND_APPROVE', 'CREATED_AND_APPROVED'].includes(r.status));
   if (problems.length) console.log(`\n${problems.length} student(s) need attention - see the report for names and reasons.`);
   console.log(`\nReport: ${reportPath} (contains student data - keep local)`);
   if (!dryRun && report.some((r) => r.status === 'FAILED')) process.exitCode = 1;
