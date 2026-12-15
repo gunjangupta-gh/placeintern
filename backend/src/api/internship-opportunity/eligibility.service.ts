@@ -22,6 +22,7 @@ export const PROFILE_SELECT = {
   district: true,
   city: true,
   state: true,
+  profileImage: true,
   user: { select: { name: true, email: true, phoneNo: true, dob: true } },
   /** A resume on the profile is required to apply (at least one active RESUME document). */
   document: { where: { type: DocumentType.RESUME, isDeleted: false }, select: { id: true }, take: 1 },
@@ -100,6 +101,7 @@ export function computeMissingProfileFields(
     state: s.state,
     tehsil: s.tehsil,
     district: s.district,
+    profileImage: s.profileImage,
     resume: s.document?.length ? 'uploaded' : null,
   };
   return REQUIRED_PROFILE_FIELDS.filter((f) => !isFilled(values[f.key])).map((f) => ({

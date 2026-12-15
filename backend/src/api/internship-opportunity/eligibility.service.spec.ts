@@ -26,6 +26,7 @@ const completeStudent = (over: Partial<StudentContext> = {}): StudentContext =>
     district: 'D',
     city: 'C',
     state: 'Punjab',
+    profileImage: 'https://cdn.example/photo.jpg',
     document: [{ id: 'doc-resume' }],
     mentorAssignments: [{ id: 'ma-1' }],
     user: { name: 'A', email: 'a@x.in', phoneNo: '9876543210', dob: new Date('2005-01-01'), active: true, branchId: 'b-me' },
@@ -63,6 +64,12 @@ describe('computeMissingProfileFields', () => {
     const keys = computeMissingProfileFields(s).map((m) => m.key);
     expect(keys).toEqual(expect.arrayContaining(['parentName', 'tehsil', 'contact', 'dob']));
     expect(keys).not.toContain('name');
+  });
+
+  it('flags a missing profile photo, and blocks applying without one', () => {
+    const s = completeStudent({ profileImage: null } as any);
+    expect(computeMissingProfileFields(s).map((m) => m.key)).toEqual(['profileImage']);
+    expect(codes(input({ student: s }))).toContain('PROFILE_INCOMPLETE');
   });
 
   it('flags a missing resume, and blocks applying without one', () => {
