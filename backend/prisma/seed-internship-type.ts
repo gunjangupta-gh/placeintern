@@ -1,5 +1,5 @@
 /**
- * Sets the internship type of existing self-identified internships from their stipend,
+ * Sets the internship type of existing self-identified and confirmed State-opportunity internships from their stipend,
  * for students of batch 2024-2027 ONLY (change with --batch=NAME):
  *   stipend mentioned (amount above 0)  -> WITH_STIPEND   (stipend kept, normalised to plain digits)
  *   no stipend / 0 / "No" / blank       -> WITHOUT_STIPEND (stipend cleared)
@@ -17,7 +17,7 @@
  *   ts-node prisma/seed-internship-type.ts --batch=2025-2028
  */
 
-import { PrismaClient, InternshipCompensationType } from '../src/generated/prisma/client';
+import { PrismaClient, InternshipCompensationType, ApplicationStatus } from '../src/generated/prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import { parseMonthlyStipend } from '../src/api/internship-opportunity/stipend.util';
@@ -48,15 +48,36 @@ async function main() {
     }
     console.log(`Batch: ${BATCH_NAME}`);
 
-    // Read ALL self-identified internships of the batch so the summary shows the full picture,
-    // including rows that already have a type (e.g. set by the migration backfill)
-    const where: any = { isSelfIdentified: true, student: { batchId: batch.id } };
+    // Include all self-identified internships plus confirmed State-published opportunity
+    // internships. Pending or rejected opportunity applications are not internships yet.
+    const where: any = {
+      student: { batchId: batch.id },
+      OR: [
+        { isSelfIdentified: true },
+        {
+          isSelfIdentified: false,
+          opportunityId: { not: null },
+          status: {
+            in: [
+              ApplicationStatus.SELECTED,
+              ApplicationStatus.APPROVED,
+              ApplicationStatus.JOINED,
+              ApplicationStatus.COMPLETED,
+            ],
+          },
+        },
+      ],
+    };
 
     const apps = await prisma.internshipApplication.findMany({
       where,
-      select: { id: true, companyName: true, stipend: true, internshipType: true },
+      select: { id: true, companyName: true, stipend: true, internshipType: true, isSelfIdentified: true, status: true },
     });
-    console.log(`Self-identified internships to evaluate (batch ${BATCH_NAME}): ${apps.length}`);
+    const selfCount = apps.filter((app) => app.isSelfIdentified).length;
+    const stateCount = apps.length - selfCount;
+    console.log(`Internships to evaluate (batch ${BATCH_NAME}): ${apps.length}`);
+    console.log(`  Self-identified: ${selfCount}`);
+    console.log(`  State opportunities (confirmed): ${stateCount}`);
 
     let withStipend = 0;
     let withoutStipend = 0;
