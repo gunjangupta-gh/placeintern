@@ -1292,23 +1292,12 @@ export default function StudentProfile() {
             <Col span={24}>
               <Form.Item
                 name="profilePhoto"
-                required
-                rules={[
-                  {
-                    validator: () =>
-                      student?.profileImage || profileImageList.length > 0
-                        ? Promise.resolve()
-                        : Promise.reject(
-                            new Error("Please upload a profile photo"),
-                          ),
-                  },
-                ]}
                 label={
                   <span
                     className="text-xs font-medium"
                     style={{ color: token.colorTextSecondary }}
                   >
-                    Profile Image
+                    Profile Image (optional)
                   </span>
                 }
               >

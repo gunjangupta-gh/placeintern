@@ -73,7 +73,6 @@ export const REQUIRED_PROFILE_FIELDS: ReadonlyArray<{ key: string; label: string
   { key: 'state', label: 'State' },
   { key: 'tehsil', label: 'Tehsil' },
   { key: 'district', label: 'District' },
-  { key: 'profileImage', label: 'Profile Photo' },
   { key: 'resume', label: 'Resume (upload it under Documents in your profile)' },
 ];
 
