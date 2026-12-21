@@ -37,6 +37,7 @@ import { MONTHLY_CYCLE_CONFIG } from '../../config/monthly-cycle.config';
 // Import configuration values
 const MIN_DAYS_FOR_INCLUSION = MONTHLY_CYCLE_CONFIG.MIN_DAYS_FOR_INCLUSION;
 const FIRST_MONTH_MIN_DAYS = MONTHLY_CYCLE_CONFIG.FIRST_MONTH_MIN_DAYS;
+const SKIP_FIRST_MONTH_IF_DECEMBER = MONTHLY_CYCLE_CONFIG.SKIP_FIRST_MONTH_IF_DECEMBER;
 const REPORT_DUE_DAY = MONTHLY_CYCLE_CONFIG.REPORT_DUE_DAY;
 const MAX_MONTHS = MONTHLY_CYCLE_CONFIG.MAX_MONTHS;
 const MONTH_NAMES = MONTHLY_CYCLE_CONFIG.MONTH_NAMES;
@@ -124,7 +125,9 @@ export interface PrincipalFeedbackCycleResult {
 
 /**
  * Decide whether a month counts, based on days the student is present.
- * - First month: needs MORE than FIRST_MONTH_MIN_DAYS days (config)
+ * - First month is December (internship starts in December): NOT counted;
+ *   counting begins from January (SKIP_FIRST_MONTH_IF_DECEMBER)
+ * - First month (other): needs MORE than FIRST_MONTH_MIN_DAYS days (config)
  * - Last month: needs MORE than MIN_DAYS_FOR_INCLUSION days
  * - Middle months: always included
  */
@@ -132,7 +135,9 @@ function isMonthIncludedByDays(
   isFirst: boolean,
   isLast: boolean,
   days: number,
+  month: number,
 ): boolean {
+  if (isFirst && SKIP_FIRST_MONTH_IF_DECEMBER && month === 12) return false;
   if (isFirst) return days > FIRST_MONTH_MIN_DAYS;
   if (isLast) return days > MIN_DAYS_FOR_INCLUSION;
   return true;
@@ -294,7 +299,7 @@ export function isVisitMonthIncluded(
   const isFirst = year === start.getFullYear() && month === start.getMonth() + 1;
   const isLast = year === end.getFullYear() && month === end.getMonth() + 1;
 
-  return isMonthIncludedByDays(isFirst, isLast, daysInMonth);
+  return isMonthIncludedByDays(isFirst, isLast, daysInMonth, month);
 }
 
 /**
@@ -331,7 +336,7 @@ export function isReportMonthIncluded(
   const isFirst = year === start.getFullYear() && month === start.getMonth() + 1;
   const isLast = year === end.getFullYear() && month === end.getMonth() + 1;
 
-  return isMonthIncludedByDays(isFirst, isLast, daysInMonth);
+  return isMonthIncludedByDays(isFirst, isLast, daysInMonth, month);
 }
 
 /**
@@ -405,6 +410,7 @@ export function calculateExpectedMonths(
         isFirstMonth,
         isLastMonth,
         daysInMonth,
+        currentMonth,
       );
 
       const cycle: MonthlyCycle = {
@@ -534,6 +540,7 @@ export function calculateAllMonths(
         isFirstMonth,
         isLastMonth,
         daysInMonth,
+        currentMonth,
       );
 
       const cycle: MonthlyCycle = {
@@ -634,11 +641,11 @@ export function getTotalExpectedVisits(startDate: Date, endDate: Date): number {
 
   // Apply visit rules: first month >10 days, last month >10 days
   for (let i = 0; i < allMonths.length; i++) {
-    const { days } = allMonths[i];
+    const { days, month } = allMonths[i];
     const isFirst = i === 0;
     const isLast = i === allMonths.length - 1;
 
-    if (isMonthIncludedByDays(isFirst, isLast, days)) count++;
+    if (isMonthIncludedByDays(isFirst, isLast, days, month)) count++;
   }
 
   return count;
@@ -699,11 +706,11 @@ export function getTotalExpectedReports(startDate: Date, endDate: Date): number 
 
   // Apply report rules (same as visits): first month >10 days, last month >10 days
   for (let i = 0; i < allMonths.length; i++) {
-    const { days } = allMonths[i];
+    const { days, month } = allMonths[i];
     const isFirst = i === 0;
     const isLast = i === allMonths.length - 1;
 
-    if (isMonthIncludedByDays(isFirst, isLast, days)) count++;
+    if (isMonthIncludedByDays(isFirst, isLast, days, month)) count++;
   }
 
   return count;

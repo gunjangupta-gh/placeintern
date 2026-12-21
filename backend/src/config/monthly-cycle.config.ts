@@ -49,6 +49,16 @@ export const MONTHLY_CYCLE_CONFIG = {
   FIRST_MONTH_MIN_DAYS: 10,
 
   /**
+   * If an internship STARTS in December, December is NOT counted (no report,
+   * no visit). Counting begins from January onwards.
+   *
+   * Example: Start Dec 15 → December skipped, January is the first counted month.
+   *
+   * @default true
+   */
+  SKIP_FIRST_MONTH_IF_DECEMBER: true,
+
+  /**
    * REPORT DUE DATE
    * ===============
    */

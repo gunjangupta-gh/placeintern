@@ -11,7 +11,7 @@
  *
  * RULES (see src/config/monthly-cycle.config.ts):
  * - Visit Rule: First month requires >10 days, last month requires >10 days
- * - Report Rule: same as visits (first month >10 days, last month >10 days)
+ * - Report Rule: same as visits (first month >10 days, last month >10 days; internships starting in December skip December)
  *
  * Use this script after:
  * - Migrating data from another database
@@ -45,6 +45,7 @@ async function main() {
   console.log('2. Actual counters (from existing reports and visits)');
   console.log('\nNEW RULES:');
   console.log('- Visits: first month >10 days, last month >10 days, middle months always');
+  console.log('- If an internship starts in December, December is not counted (starts from January)');
   console.log('- Reports: same as visits\n');
   console.log('='.repeat(70));
   console.log('');

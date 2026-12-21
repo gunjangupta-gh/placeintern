@@ -20,6 +20,10 @@ export class LruCacheService implements OnModuleInit, OnApplicationShutdown {
   private readonly logger = new Logger(LruCacheService.name);
   private localCache: any;
   private redis: Redis;
+  private redisSub: Redis | null = null;
+  private readonly instanceId = `${process.pid}-${Math.random().toString(36).slice(2, 10)}`;
+  private static readonly INVALIDATION_CHANNEL = 'cache:invalidate';
+  private static readonly TAG_SET_TTL_MS = 24 * 60 * 60 * 1000;
   private tagStore: Map<string, Set<string>>; // tag -> Set of cache keys
   private redisCircuitBreaker: CircuitBreaker;
   private redisReady = false;
@@ -128,6 +132,59 @@ export class LruCacheService implements OnModuleInit, OnApplicationShutdown {
       this.logger.warn('Redis cache unavailable at startup, using local cache only');
       this.handleRedisError(err);
     }
+
+    this.startInvalidationSubscriber(redisHost, redisPort, redisPassword);
+  }
+
+  /**
+   * Other instances publish the keys they invalidate so every instance drops its own
+   * in-memory (L1) copy too. Without this, L1 on other instances stays stale for up to 60s.
+   */
+  private startInvalidationSubscriber(host: string, port: number, password?: string): void {
+    try {
+      const sub = new Redis({
+        host,
+        port,
+        password,
+        lazyConnect: true,
+        retryStrategy: (times) => Math.min(times * 500, 10000),
+        maxRetriesPerRequest: null,
+        enableReadyCheck: true,
+      });
+      sub.on('error', () => {
+        // Errors are already reported by the main connection handler; avoid log spam.
+      });
+      sub.on('ready', () => {
+        sub.subscribe(LruCacheService.INVALIDATION_CHANNEL).catch(() => undefined);
+      });
+      sub.on('message', (_channel, message) => {
+        try {
+          const { from, keys } = JSON.parse(message) as { from: string; keys: string[] };
+          if (from === this.instanceId || !Array.isArray(keys)) return;
+          for (const key of keys) {
+            this.localCache?.delete?.(key);
+          }
+        } catch {
+          // ignore malformed messages
+        }
+      });
+      this.redisSub = sub;
+      sub.connect().catch(() => undefined);
+    } catch (err) {
+      this.logger.warn('Cache invalidation subscriber could not start; L1 may be stale across instances');
+    }
+  }
+
+  private async publishInvalidation(keys: string[]): Promise<void> {
+    if (keys.length === 0 || !this.isRedisUsable()) return;
+    try {
+      await this.redis.publish(
+        LruCacheService.INVALIDATION_CHANNEL,
+        JSON.stringify({ from: this.instanceId, keys }),
+      );
+    } catch (error) {
+      this.logger.warn('Cache invalidation publish failed');
+    }
   }
 
   /**
@@ -197,15 +254,15 @@ export class LruCacheService implements OnModuleInit, OnApplicationShutdown {
           const serialized = JSON.stringify(value);
           // Use PX (milliseconds) instead of setex (seconds) to handle sub-second TTLs and avoid 0 seconds error
           await this.redis.set(key, serialized, 'PX', ttlMs);
-
-          // Handle tags if provided
-          if (options?.tags && options.tags.length > 0) {
-            await this.setTags(key, options.tags);
-          }
         });
       } catch (error) {
         this.logger.warn(`Redis set failed for key ${key}`, error);
       }
+    }
+
+    // Record tags even when Redis is down (local tag store), so invalidation still works.
+    if (options?.tags && options.tags.length > 0) {
+      await this.setTags(key, options.tags);
     }
   }
 
@@ -235,20 +292,20 @@ export class LruCacheService implements OnModuleInit, OnApplicationShutdown {
   /**
    * Delete a key from both local and Redis cache
    */
-  async delete(key: string): Promise<void> {
+  async delete(key: string, publish = true): Promise<void> {
     if (this.localCache && typeof this.localCache.delete === 'function') {
       this.localCache.delete(key);
     }
+    this.removeFromAllTags(key);
     if (this.isRedisUsable()) {
       try {
         await this.redisCircuitBreaker.execute(async () => {
           await this.redis.del(key);
-          // Remove from tag store
-          this.removeFromAllTags(key);
         });
       } catch (error) {
         this.logger.warn(`Redis delete failed for key ${key}`, error);
       }
+      if (publish) await this.publishInvalidation([key]);
     }
   }
 
@@ -302,21 +359,42 @@ export class LruCacheService implements OnModuleInit, OnApplicationShutdown {
   async invalidateByTags(tags: string[]): Promise<void> {
     const keysToDelete = new Set<string>();
 
-    // Collect all keys associated with these tags
+    // Keys known to this instance
     for (const tag of tags) {
-      const keys = this.tagStore.get(tag);
-      if (keys) {
-        keys.forEach((key) => keysToDelete.add(key));
+      this.tagStore.get(tag)?.forEach((key) => keysToDelete.add(key));
+    }
+
+    // Keys registered by any instance (shared tag sets in Redis)
+    if (this.isRedisUsable()) {
+      try {
+        await this.redisCircuitBreaker.execute(async () => {
+          for (const tag of tags) {
+            const keys = await this.redis.smembers(`tag:${tag}`);
+            keys.forEach((key) => keysToDelete.add(key));
+          }
+        });
+      } catch (error) {
+        this.logger.warn('Redis tag lookup failed during invalidation');
       }
     }
 
-    // Delete all collected keys
-    for (const key of keysToDelete) {
-      await this.delete(key);
+    const keys = Array.from(keysToDelete);
+    for (const key of keys) {
+      await this.delete(key, false);
     }
 
-    // Clear the tags
     tags.forEach((tag) => this.tagStore.delete(tag));
+    if (this.isRedisUsable()) {
+      try {
+        await this.redisCircuitBreaker.execute(async () => {
+          await this.redis.del(...tags.map((tag) => `tag:${tag}`));
+        });
+      } catch (error) {
+        this.logger.warn('Redis tag cleanup failed during invalidation');
+      }
+    }
+
+    await this.publishInvalidation(keys);
   }
 
   /**
@@ -420,9 +498,9 @@ export class LruCacheService implements OnModuleInit, OnApplicationShutdown {
     if (this.isRedisUsable()) {
       try {
         await this.redisCircuitBreaker.execute(async () => {
-          await this.redis.sadd(`tags:${key}`, ...tags);
           for (const tag of tags) {
             await this.redis.sadd(`tag:${tag}`, key);
+            await this.redis.pexpire(`tag:${tag}`, LruCacheService.TAG_SET_TTL_MS);
           }
         });
       } catch (error) {
@@ -594,6 +672,7 @@ export class LruCacheService implements OnModuleInit, OnApplicationShutdown {
   }
 
   async onApplicationShutdown(): Promise<void> {
+    this.redisSub?.disconnect();
     if (!this.redis) {
       return;
     }

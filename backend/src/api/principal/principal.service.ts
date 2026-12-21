@@ -472,7 +472,7 @@ export class PrincipalService {
           unassignedStudents: unassignedStudentsCount,
         };
       },
-      { ttl: 300, tags: ['principal', `institution:${institutionId}`] },
+      { ttl: 60000, tags: ['principal', `institution:${institutionId}`] },
     );
   }
 

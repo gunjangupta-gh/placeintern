@@ -859,7 +859,7 @@ export class FacultyService {
           totalJoiningLetters,
         };
       },
-      { ttl: 300, tags: ['faculty', `faculty:${facultyId}`] },
+      { ttl: 60000, tags: ['faculty', `faculty:${facultyId}`] },
     );
   }
 
@@ -1000,7 +1000,7 @@ export class FacultyService {
           lastMonthIncludedWithAnyDays: false,
         };
       },
-      { ttl: 300, tags: ['faculty', `faculty:${facultyId}`] },
+      { ttl: 60000, tags: ['faculty', `faculty:${facultyId}`] },
     );
   }
 

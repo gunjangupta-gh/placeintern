@@ -2,7 +2,7 @@
  * Fixed Monthly Cycle System for Frontend
  *
  * Business Rules:
- * 1. Visit Inclusion Rule: First month requires >10 days; last month requires >10 days
+ * 1. Visit Inclusion Rule: First month requires >10 days (and is skipped if December); last month requires >10 days
  * 2. Report Inclusion Rule: same as visits (first month >10 days; last month >10 days)
  * 3. Report Due Date: 5th of the next month (e.g., January report due Feb 5)
  * 4. Visit Due Date: Last day of the month at 11:59:59 PM (NO grace period)
@@ -20,6 +20,11 @@ import { MONTHLY_CYCLE_CONFIG } from '../config/monthlyCycle.config';
 const MONTH_NAMES = MONTHLY_CYCLE_CONFIG.MONTH_NAMES;
 const MIN_DAYS_FOR_INCLUSION = MONTHLY_CYCLE_CONFIG.MIN_DAYS_FOR_INCLUSION;
 const FIRST_MONTH_MIN_DAYS = MONTHLY_CYCLE_CONFIG.FIRST_MONTH_MIN_DAYS;
+const SKIP_FIRST_MONTH_IF_DECEMBER = MONTHLY_CYCLE_CONFIG.SKIP_FIRST_MONTH_IF_DECEMBER;
+
+// First month rule: skipped if December (when configured), else needs > FIRST_MONTH_MIN_DAYS days
+const isFirstMonthIncluded = (month, days) =>
+  !(SKIP_FIRST_MONTH_IF_DECEMBER && month === 12) && days > FIRST_MONTH_MIN_DAYS;
 const REPORT_DUE_DAY = MONTHLY_CYCLE_CONFIG.REPORT_DUE_DAY;
 
 /**
@@ -257,7 +262,7 @@ export function calculateExpectedVisitMonths(startDate, endDate) {
     const isLast = i === allMonths.length - 1;
 
     const isIncluded = i === 0
-      ? monthInfo.days > FIRST_MONTH_MIN_DAYS
+      ? isFirstMonthIncluded(monthInfo.month, monthInfo.days)
       : isLast
         ? monthInfo.days > MIN_DAYS_FOR_INCLUSION
         : true;
@@ -309,7 +314,7 @@ export function calculateExpectedReportMonths(startDate, endDate) {
     const isLast = i === allMonths.length - 1;
 
     const isIncluded = i === 0
-      ? monthInfo.days > FIRST_MONTH_MIN_DAYS
+      ? isFirstMonthIncluded(monthInfo.month, monthInfo.days)
       : isLast
         ? monthInfo.days > MIN_DAYS_FOR_INCLUSION
         : true;
@@ -675,7 +680,7 @@ export function getAllMonthsInRange(startDate, endDate) {
     const isFirst = i === 0;
     const isLast = i === totalMonthsCount.length - 1;
     const isIncluded = isFirst
-      ? daysInThisMonth > FIRST_MONTH_MIN_DAYS
+      ? isFirstMonthIncluded(month, daysInThisMonth)
       : isLast
         ? daysInThisMonth > MIN_DAYS_FOR_INCLUSION
         : daysInThisMonth > MIN_DAYS_FOR_INCLUSION;

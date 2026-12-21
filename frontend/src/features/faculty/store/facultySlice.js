@@ -1686,7 +1686,20 @@ const facultySlice = createSlice({
         // Rollback already handled in thunk, just set error
         state.students.error = action.payload;
       })
-      ;
+      // Any successful mutation (create/update/delete/approve/upload/etc.) can change dashboard
+      // stats, so drop the client-side dashboard caches. Fetch thunks are excluded.
+      .addMatcher(
+        (action) =>
+          action.type.startsWith('faculty/') &&
+          action.type.endsWith('/fulfilled') &&
+          !/^faculty\/(fetch|forceRefresh|download)/.test(action.type),
+        (state) => {
+          state.lastFetched.dashboard = null;
+          state.lastFetched.monthlyStats = null;
+          state.lastFetched.monthlyReportsDashboard = null;
+          state.lastFetched.monthlyReportsDashboardKey = null;
+        },
+      );
   },
 });
 

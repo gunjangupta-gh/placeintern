@@ -1764,7 +1764,26 @@ const principalSlice = createSlice({
       .addCase(fetchFacultyWorkload.rejected, (state, action) => {
         state.facultyWorkload.loading = false;
         state.facultyWorkload.error = action.payload;
-      });
+      })
+      // Any successful mutation can change dashboard stats, so drop the client-side caches of
+      // everything derived from them. Fetch thunks are excluded.
+      .addMatcher(
+        (action) =>
+          action.type.startsWith('principal/') &&
+          action.type.endsWith('/fulfilled') &&
+          !/^principal\/(fetch|forceRefresh|download)/.test(action.type),
+        (state) => {
+          const lf = state.lastFetched;
+          lf.dashboard = 0;
+          lf.mentorStats = 0;
+          lf.mentorCoverage = 0;
+          lf.complianceMetrics = 0;
+          lf.alertsEnhanced = 0;
+          lf.joiningLetterStats = 0;
+          lf.internshipStats = 0;
+          lf.facultyWorkload = 0;
+        },
+      );
   },
 });
 
