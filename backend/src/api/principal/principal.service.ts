@@ -349,7 +349,7 @@ export class PrincipalService {
         });
 
         // Calculate expected counts for current month using monthly inclusion rules
-        // First month >15 days, last month any days, middle months >10 days
+        // First month >10 days, last month >10 days, middle months always
         let currentMonthExpectedReports = 0;
         let currentMonthExpectedVisits = 0;
         let currentMonthExpectedPrincipalFeedbackVisits = 0;

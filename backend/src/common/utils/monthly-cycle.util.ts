@@ -3,8 +3,8 @@
  *
  * Implements the Fixed Monthly Cycle system for internship compliance tracking:
  * - Reports and visits are aligned with calendar months
- * - Visit Inclusion Rule: First month = any days, last month requires >10 days
- * - Report Inclusion Rule: same as visits - first month = any days, last month requires >10 days
+ * - Visit Inclusion Rule: First month requires >FIRST_MONTH_MIN_DAYS (10) days, last month requires >10 days
+ * - Report Inclusion Rule: same as visits
  * - Report Due Date: 5th of the next month (e.g., January report due Feb 5)
  * - Visit Due Date: Last day of the month at 11:59:59 PM (NO grace period)
  * - Minimum internship: 16 weeks (4 months typically)
@@ -16,7 +16,7 @@
  * Example:
  * Internship: Jan 15 - May 15 (17 weeks)
  * VISITS:
- * - January: 17 days (any days) -> INCLUDE -> Visit due Jan 31
+ * - January: 17 days (first month >10) -> INCLUDE -> Visit due Jan 31
  * - February: 28 days -> INCLUDE -> Visit due Feb 28
  * - March: 31 days -> INCLUDE -> Visit due Mar 31
  * - April: 30 days -> INCLUDE -> Visit due Apr 30
@@ -24,7 +24,7 @@
  * Total: 5 visits
  *
  * REPORTS:
- * - January: 17 days (first month, any days) -> INCLUDE -> Report due Feb 5
+ * - January: 17 days (first month >10) -> INCLUDE -> Report due Feb 5
  * - February: 28 days (full month) -> INCLUDE -> Report due Mar 5
  * - March: 31 days -> INCLUDE -> Report due Apr 5
  * - April: 30 days -> INCLUDE -> Report due May 5
@@ -120,6 +120,22 @@ export interface VisitStatusResult {
 export interface PrincipalFeedbackCycleResult {
   dueDates: Date[];
   totalExpected: number;
+}
+
+/**
+ * Decide whether a month counts, based on days the student is present.
+ * - First month: needs MORE than FIRST_MONTH_MIN_DAYS days (config)
+ * - Last month: needs MORE than MIN_DAYS_FOR_INCLUSION days
+ * - Middle months: always included
+ */
+function isMonthIncludedByDays(
+  isFirst: boolean,
+  isLast: boolean,
+  days: number,
+): boolean {
+  if (isFirst) return days > FIRST_MONTH_MIN_DAYS;
+  if (isLast) return days > MIN_DAYS_FOR_INCLUSION;
+  return true;
 }
 
 /**
@@ -246,7 +262,7 @@ function calculateDaysInMonth(
 
 /**
  * Check if a specific month is included for visit expectations
- * Visit Rule: First month = any days, last month requires >10 days
+ * Visit Rule: First month requires >10 days (FIRST_MONTH_MIN_DAYS), last month requires >10 days
  *
  * @param startDate - Internship start date
  * @param endDate - Internship end date
@@ -278,20 +294,12 @@ export function isVisitMonthIncluded(
   const isFirst = year === start.getFullYear() && month === start.getMonth() + 1;
   const isLast = year === end.getFullYear() && month === end.getMonth() + 1;
 
-  if (isFirst) {
-    return true; // First month: any days count
-  }
-
-  if (isLast) {
-    return daysInMonth > MIN_DAYS_FOR_INCLUSION; // Last month: require >10 days
-  }
-
-  return true; // Middle months always count
+  return isMonthIncludedByDays(isFirst, isLast, daysInMonth);
 }
 
 /**
  * Check if a specific month is included for report expectations
- * Report Rule: same as visits - first month = any days, last month requires >10 days
+ * Report Rule: same as visits - first month requires >10 days, last month requires >10 days
  *
  * @param startDate - Internship start date
  * @param endDate - Internship end date
@@ -323,15 +331,7 @@ export function isReportMonthIncluded(
   const isFirst = year === start.getFullYear() && month === start.getMonth() + 1;
   const isLast = year === end.getFullYear() && month === end.getMonth() + 1;
 
-  if (isFirst) {
-    return true; // First month: any days count (same as visits)
-  }
-
-  if (isLast) {
-    return daysInMonth > MIN_DAYS_FOR_INCLUSION; // Last month: require >10 days
-  }
-
-  return true; // Other months always count
+  return isMonthIncludedByDays(isFirst, isLast, daysInMonth);
 }
 
 /**
@@ -400,14 +400,12 @@ export function calculateExpectedMonths(
     if (daysInMonth > 0) {
       const isFirstMonth = allMonths.length === 0;
       const isLastMonth = end >= monthStart && end <= monthEnd;
-      // First month: any days count (matches isVisitMonthIncluded rule)
-      // Last month: requires >10 days
-      // Middle months: always included
-      const isIncluded = isFirstMonth
-        ? true
-        : isLastMonth
-          ? daysInMonth > MIN_DAYS_FOR_INCLUSION
-          : true;
+      // First month: needs > FIRST_MONTH_MIN_DAYS; last month: > MIN_DAYS_FOR_INCLUSION
+      const isIncluded = isMonthIncludedByDays(
+        isFirstMonth,
+        isLastMonth,
+        daysInMonth,
+      );
 
       const cycle: MonthlyCycle = {
         monthNumber: currentMonth,
@@ -531,14 +529,12 @@ export function calculateAllMonths(
     if (daysInMonth > 0) {
       const isFirstMonth = allMonths.length === 0;
       const isLastMonth = end >= monthStart && end <= monthEnd;
-      // First month: any days count (matches isVisitMonthIncluded rule)
-      // Last month: requires >10 days
-      // Middle months: always included
-      const isIncluded = isFirstMonth
-        ? true
-        : isLastMonth
-          ? daysInMonth > MIN_DAYS_FOR_INCLUSION
-          : true;
+      // First month: needs > FIRST_MONTH_MIN_DAYS; last month: > MIN_DAYS_FOR_INCLUSION
+      const isIncluded = isMonthIncludedByDays(
+        isFirstMonth,
+        isLastMonth,
+        daysInMonth,
+      );
 
       const cycle: MonthlyCycle = {
         monthNumber: currentMonth,
@@ -585,7 +581,7 @@ export function calculateAllMonths(
 
 /**
  * Get total expected visits for an internship
- * Visit Rule: First month = any days, last month requires >10 days
+ * Visit Rule: First month requires >10 days (FIRST_MONTH_MIN_DAYS), last month requires >10 days
  *
  * @param startDate - Internship start date
  * @param endDate - Internship end date
@@ -636,24 +632,13 @@ export function getTotalExpectedVisits(startDate: Date, endDate: Date): number {
     monthCount++;
   }
 
-  // Apply visit rules: first month = any days, last month >10 days
+  // Apply visit rules: first month >10 days, last month >10 days
   for (let i = 0; i < allMonths.length; i++) {
     const { days } = allMonths[i];
     const isFirst = i === 0;
     const isLast = i === allMonths.length - 1;
 
-    if (isFirst) {
-      // First month: any days count
-      count++;
-    } else if (isLast) {
-      // Last month: require >10 days
-      if (days > MIN_DAYS_FOR_INCLUSION) {
-        count++;
-      }
-    } else {
-      // Middle months: always count
-      count++;
-    }
+    if (isMonthIncludedByDays(isFirst, isLast, days)) count++;
   }
 
   return count;
@@ -661,7 +646,7 @@ export function getTotalExpectedVisits(startDate: Date, endDate: Date): number {
 
 /**
  * Get total expected reports for an internship
- * Report Rule: same as visits - first month = any days, last month requires >10 days
+ * Report Rule: same as visits - first month requires >10 days, last month requires >10 days
  *
  * @param startDate - Internship start date
  * @param endDate - Internship end date
@@ -712,21 +697,13 @@ export function getTotalExpectedReports(startDate: Date, endDate: Date): number 
     monthCount++;
   }
 
-  // Apply report rules (same as visits): first month = any days, last month >10 days
+  // Apply report rules (same as visits): first month >10 days, last month >10 days
   for (let i = 0; i < allMonths.length; i++) {
     const { days } = allMonths[i];
     const isFirst = i === 0;
     const isLast = i === allMonths.length - 1;
 
-    if (isFirst) {
-      count++; // First month: any days count
-    } else if (isLast) {
-      if (days > MIN_DAYS_FOR_INCLUSION) {
-        count++; // Last month: require >10 days
-      }
-    } else {
-      count++; // Middle months: always count
-    }
+    if (isMonthIncludedByDays(isFirst, isLast, days)) count++;
   }
 
   return count;

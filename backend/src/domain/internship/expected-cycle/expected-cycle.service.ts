@@ -64,8 +64,8 @@ export class ExpectedCycleService {
       }
 
       // Calculate expected counts using monthly cycle utility
-      // Visits: First month = any days (always count), last month >10 days
-      // Reports: same as visits - first month = any days, last month >10 days
+      // Visits: First month >10 days, last month >10 days
+      // Reports: same as visits - first month >10 days, last month >10 days
       const totalExpectedReports = getTotalExpectedReports(startDate, endDate);
       const totalExpectedVisits = getTotalExpectedVisits(startDate, endDate);
 

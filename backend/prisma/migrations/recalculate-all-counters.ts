@@ -9,9 +9,9 @@
  * - Reports: SUBMITTED, UNDER_REVIEW, or APPROVED status
  * - Visits: All non-deleted visit logs (isDeleted: false)
  *
- * NEW RULES (Updated):
- * - Visit Rule: First month = any days (always count), last month requires >10 days
- * - Report Rule: SKIP January month only (students join in Jan at various dates), last month requires >10 days
+ * RULES (see src/config/monthly-cycle.config.ts):
+ * - Visit Rule: First month requires >10 days, last month requires >10 days
+ * - Report Rule: same as visits (first month >10 days, last month >10 days)
  *
  * Use this script after:
  * - Migrating data from another database
@@ -44,8 +44,8 @@ async function main() {
   console.log('1. Expected counts (from internship dates with NEW RULES)');
   console.log('2. Actual counters (from existing reports and visits)');
   console.log('\nNEW RULES:');
-  console.log('- Visits: First month = any days (always count), last month >10 days');
-  console.log('- Reports: SKIP January month only (students join in Jan at various dates), last month >10 days\n');
+  console.log('- Visits: first month >10 days, last month >10 days, middle months always');
+  console.log('- Reports: same as visits\n');
   console.log('='.repeat(70));
   console.log('');
 

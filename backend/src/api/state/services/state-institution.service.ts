@@ -464,7 +464,7 @@ export class StateInstitutionService {
      * - expectedReports: expected reports for the SPECIFIC filtered month
      * - expectedVisits: expected visits for the SPECIFIC filtered month
      *
-    * Uses monthly inclusion rules: first >15 days, last any days, middle >10 days.
+    * Uses monthly inclusion rules: first >10 days, last >10 days, middle always.
      * Each qualifying internship expects 1 report and 1 visit for that month.
      * This matches the Principal dashboard calculation logic.
      */
@@ -479,7 +479,7 @@ export class StateInstitutionService {
       internshipsInTrainingCounts.set(instId, (internshipsInTrainingCounts.get(instId) || 0) + 1);
 
       // Calculate expected counts for this internship in the specific filtered month
-      // Uses monthly inclusion rules (first >15, last any, middle >10)
+      // Uses monthly inclusion rules (first >10, last >10, middle always)
       try {
         const startDate = internship.startDate!;
         const endDate = internship.endDate || new Date(now.getTime() + 180 * 24 * 60 * 60 * 1000); // Default 6 months if no end date

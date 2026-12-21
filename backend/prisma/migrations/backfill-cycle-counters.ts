@@ -3,8 +3,8 @@
  *
  * This script populates the new counter fields on InternshipApplication
  * based on the updated monthly-cycle rules:
- * - Visit Rule: First month = any days (always count), last month requires >10 days
- * - Report Rule: SKIP January month only (students join in Jan at various dates), last month requires >10 days
+ * - Visit Rule: First month requires >10 days, last month requires >10 days
+ * - Report Rule: same as visits (first month >10 days, last month >10 days)
  * - totalExpectedReports: Calculated from internship dates using getTotalExpectedReports()
  * - totalExpectedVisits: Calculated from internship dates using getTotalExpectedVisits()
  * - submittedReportsCount: Count of existing SUBMITTED/UNDER_REVIEW/APPROVED monthly reports

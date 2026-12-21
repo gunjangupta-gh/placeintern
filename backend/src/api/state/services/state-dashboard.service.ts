@@ -474,7 +474,7 @@ export class StateDashboardService {
          * Calculate expected reports/visits for the SPECIFIC filtered month
          * @see COMPLIANCE_CALCULATION_ANALYSIS.md Section V (Q47-49)
          *
-         * Uses monthly inclusion rules: first >15 days, last any days, middle >10 days.
+         * Uses monthly inclusion rules: first >10 days, last >10 days, middle always.
          * Each qualifying internship expects 1 report and 1 visit for that month.
          * This matches the Principal dashboard calculation logic.
          */

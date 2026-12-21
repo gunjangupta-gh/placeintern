@@ -2,8 +2,8 @@
  * Fixed Monthly Cycle System for Frontend
  *
  * Business Rules:
- * 1. Visit Inclusion Rule: First month = any days; last month requires >10 days
- * 2. Report Inclusion Rule: January month ALWAYS skipped; last month requires >10 days
+ * 1. Visit Inclusion Rule: First month requires >10 days; last month requires >10 days
+ * 2. Report Inclusion Rule: same as visits (first month >10 days; last month >10 days)
  * 3. Report Due Date: 5th of the next month (e.g., January report due Feb 5)
  * 4. Visit Due Date: Last day of the month at 11:59:59 PM (NO grace period)
  * 5. Minimum internship: 16 weeks (4 months typically = 4 reports/visits)
@@ -236,7 +236,7 @@ function buildAllMonthsInRange(start, end) {
 
 /**
  * Calculate expected visit months for an internship
- * Visit Rule: First month = any days, last month requires >10 days
+ * Visit Rule: First month requires >10 days, last month requires >10 days
  * @param {Date|string} startDate - Internship start date
  * @param {Date|string} endDate - Internship end date
  * @returns {MonthlyCycle[]} - Array of visit month cycles (only included months)
@@ -257,7 +257,7 @@ export function calculateExpectedVisitMonths(startDate, endDate) {
     const isLast = i === allMonths.length - 1;
 
     const isIncluded = i === 0
-      ? true
+      ? monthInfo.days > FIRST_MONTH_MIN_DAYS
       : isLast
         ? monthInfo.days > MIN_DAYS_FOR_INCLUSION
         : true;
@@ -288,7 +288,7 @@ export function calculateExpectedVisitMonths(startDate, endDate) {
 
 /**
  * Calculate expected report months for an internship
- * Report Rule: SKIP January entirely, last month requires >10 days
+ * Report Rule: same as visits (first month >10 days, last month >10 days)
  * @param {Date|string} startDate - Internship start date
  * @param {Date|string} endDate - Internship end date
  * @returns {MonthlyCycle[]} - Array of report month cycles (only included months)
@@ -308,14 +308,11 @@ export function calculateExpectedReportMonths(startDate, endDate) {
     const monthInfo = allMonths[i];
     const isLast = i === allMonths.length - 1;
 
-    // Skip January entirely for reports
-    if (monthInfo.month === 1) {
-      continue;
-    }
-
-    const isIncluded = isLast
-      ? monthInfo.days > MIN_DAYS_FOR_INCLUSION
-      : true;
+    const isIncluded = i === 0
+      ? monthInfo.days > FIRST_MONTH_MIN_DAYS
+      : isLast
+        ? monthInfo.days > MIN_DAYS_FOR_INCLUSION
+        : true;
 
     if (!isIncluded) {
       continue;

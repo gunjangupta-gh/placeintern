@@ -407,7 +407,7 @@ export class StateReportsService {
         }
 
         // Calculate expected reports/visits using monthly cycle rules
-        // Uses monthly inclusion rules: first >15 days, last any days, middle >10 days
+        // Uses monthly inclusion rules: first >10 days, last >10 days, middle always
         const expectedReportsMap = new Map<string, number>();
         const expectedVisitsMap = new Map<string, number>();
         const internshipsCountMap = new Map<string, number>();

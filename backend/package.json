@@ -87,7 +87,9 @@
     "report:batch-tracker:verbose": "ts-node scripts/generate-batch-tracker-report.ts -- --verbose",
     "report:batch-tracker:dry-verbose": "ts-node scripts/generate-batch-tracker-report.ts -- --dry-run --verbose",
     "export:opportunities": "ts-node scripts/export-internship-opportunities.ts",
-    "export:opportunities:dry": "ts-node scripts/export-internship-opportunities.ts -- --dry-run"
+    "export:opportunities:dry": "ts-node scripts/export-internship-opportunities.ts -- --dry-run",
+    "export:college-gap": "ts-node scripts/export-colleges-internship-gap.ts",
+    "export:college-gap:dry": "ts-node scripts/export-colleges-internship-gap.ts -- --dry-run"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.958.0",

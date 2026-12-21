@@ -38,14 +38,15 @@ export const MONTHLY_CYCLE_CONFIG = {
    * Minimum days required in the FIRST month to include it for reporting.
    * If a student has <= this many days in the first month, that month is EXCLUDED.
    *
-   * Example with FIRST_MONTH_MIN_DAYS = 25:
-   * - Student starts Jan 17 (15 days in Jan) → January EXCLUDED
-   * - Student starts Jan 16 (16 days in Jan) → January INCLUDED
+   * Example with FIRST_MONTH_MIN_DAYS = 10:
+   * - Student starts Jan 22 (10 days in Jan) → January EXCLUDED
+   * - Student starts Jan 21 (11 days in Jan) → January INCLUDED
+   * - Student starts Dec 29 (3 days in Dec) → December EXCLUDED
    *
-   * @default 25
+   * @default 10
    * @range 1-28
    */
-  FIRST_MONTH_MIN_DAYS: 25,
+  FIRST_MONTH_MIN_DAYS: 10,
 
   /**
    * REPORT DUE DATE

@@ -7,7 +7,13 @@
  * result is "Selected" are approved. The other rows are handled only for students who already
  * have a PENDING application on the Deltron/CDIL opportunity:
  *   - "Not selected"    -> application set to REJECTED (reason stored as rejectionReason/reviewRemarks)
- *   - "Result awaited"  -> application kept/put UNDER_REVIEW (APPLIED/SHORTLISTED become UNDER_REVIEW)
+ *   - "Result awaited"  -> also set to REJECTED with the same "not selected" reason
+ * Finally every OTHER pending application on the Deltron/CDIL opportunity whose student is not
+ * in the result list at all (they did not come for the drive) is set to REJECTED with the reason
+ * "Didn't come for the drive". Safety rails for that sweep: it only touches pending applications,
+ * it is skipped when too few CSV rows resolved to students, and students who look like a probable
+ * match for an unresolved CSV row (no roll number, near-identical name) are protected and listed
+ * as PROTECTED_POSSIBLE_MATCH. Disable with --no-sweep.
  * No application is created for these students, and a non-selected student who is already
  * approved is reported as CONFLICT_ALREADY_APPROVED and left alone. Use --selected-only to skip
  * all non-selected rows.
@@ -51,7 +57,9 @@
  *   --opportunity-id=<uuid>  restrict to one opportunity (overrides --company)
  *   --refresh-remarks        for applications this script already approved, rewrite the remark with the
  *                            plant / code from the CSV (e.g. after a corrected PDF); nothing else changes
- *   --selected-only          only approve selected students; do not reject / re-open the others
+ *   --selected-only          only approve selected students; no rejections at all (also skips the sweep)
+ *   --no-sweep               do not reject the applicants who are missing from the result list
+ *   --no-show-reason=<text>  reason for the sweep (default "Didn't come for the drive")
  *   --reject-reason=<text>   reason stored when rejecting "Not selected" students
  *   --no-walk-in             do NOT create applications for selected students who have none
  *   --ignore-seats           approve even if the branch has no seats / is not listed on the opportunity
@@ -75,6 +83,7 @@ import { getTotalExpectedReports, getTotalExpectedVisits } from '../src/common/u
 const DEFAULT_FILE = path.join(__dirname, 'data', 'deltron-selection-result.csv');
 // Deltron is the trade name of Continental Device India Pvt. Ltd. (CDIL); match any of these.
 const DEFAULT_COMPANY_TERMS = ['Deltron', 'Continental Device', 'CDIL'];
+const DEFAULT_NO_SHOW_REASON = "Didn't come for the drive";
 const DEFAULT_REJECT_REASON = 'Not selected in Deltron (CDIL) interview, 6 Dec 2026';
 const DEFAULT_REMARKS = 'Approved via Deltron (CDIL) interview selection result, 6 Dec 2026 (seed script)';
 
@@ -102,6 +111,8 @@ interface ParsedArgs {
   ignoreSeats: boolean;
   walkIn: boolean;
   selectedOnly: boolean;
+  sweep: boolean;
+  noShowReason: string;
   rejectReason: string;
   refreshRemarks: boolean;
   remarks: string;
@@ -123,8 +134,9 @@ type RowStatus =
   | 'APPROVED'
   | 'WOULD_REJECT'
   | 'REJECTED'
-  | 'WOULD_SET_UNDER_REVIEW'
-  | 'SET_UNDER_REVIEW'
+  | 'WOULD_REJECT_NO_SHOW'
+  | 'REJECTED_NO_SHOW'
+  | 'PROTECTED_POSSIBLE_MATCH'
   | 'NO_CHANGE'
   | 'CONFLICT_ALREADY_APPROVED'
   | 'WOULD_UPDATE_REMARKS'
@@ -169,6 +181,8 @@ function parseArgs(): ParsedArgs {
     ignoreSeats: args.includes('--ignore-seats'),
     walkIn: !args.includes('--no-walk-in'),
     selectedOnly: args.includes('--selected-only'),
+    sweep: !args.includes('--no-sweep'),
+    noShowReason: val('no-show-reason') ?? DEFAULT_NO_SHOW_REASON,
     rejectReason: val('reject-reason') ?? DEFAULT_REJECT_REASON,
     refreshRemarks: args.includes('--refresh-remarks'),
     remarks: val('remarks') ?? DEFAULT_REMARKS,
@@ -234,6 +248,16 @@ function institutionMatches(pdfName: string, dbName: string | null | undefined):
   return words.length > 0 && words.every((w) => db.includes(w));
 }
 
+const squash = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '');
+function editDistance(a: string, b: string): number {
+  const dp = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) dp[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return dp[a.length][b.length];
+}
+
 function getTimestampLabel(d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
@@ -263,10 +287,12 @@ async function main() {
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set');
 
   const allRows = parseCsv(await fs.readFile(args.file, 'utf8'));
+  const badResults = allRows.filter((r) => !['selected', 'not selected', 'result awaited'].includes(r.result.toLowerCase()));
+  if (badResults.length) throw new Error(`Unknown result value(s) in CSV: ${[...new Set(badResults.map((r) => r.result))].join(', ')}`);
   const selected = allRows.filter((r) => r.result.toLowerCase() === 'selected');
   console.log(`\n${dryRun ? '[DRY RUN] ' : ''}Deltron selection -> approve applications`);
   console.log(`CSV: ${args.file}`);
-  console.log(`Rows: ${allRows.length} total: ${selected.length} selected (approve), ${allRows.filter((r) => r.result.toLowerCase() === 'not selected').length} not selected (reject), ${allRows.filter((r) => r.result.toLowerCase() === 'result awaited').length} result awaited (keep under review)${args.selectedOnly ? ' - non-selected rows skipped (--selected-only)' : ''}`);
+  console.log(`Rows: ${allRows.length} total: ${selected.length} selected (approve), ${allRows.filter((r) => r.result.toLowerCase() === 'not selected').length} not selected (reject), ${allRows.filter((r) => r.result.toLowerCase() === 'result awaited').length} result awaited (reject, same reason as not selected)${args.selectedOnly ? ' - non-selected rows skipped (--selected-only)' : ''}`);
   console.log(`Target: ${args.opportunityId ? `opportunity ${args.opportunityId}` : `company name/alias contains any of: ${args.companyTerms.join(', ')}`}`);
   if (args.ignoreSeats) console.log('NOTE: --ignore-seats is on, seat limits will not block approvals');
 
@@ -409,7 +435,6 @@ async function main() {
         // Not selected / result awaited: only update pending applications that already exist
         const outcomeText = row.result.toLowerCase();
         if (outcomeText !== 'selected') {
-          const reject = outcomeText === 'not selected';
           const pend = apps.filter((a) => PENDING_DECISION_STATUSES.includes(a.status));
           const first = pend[0] ?? apps[0];
           const octx = first ? { applicationId: first.id, opportunity: label(first), previousStatus: first.status } : {};
@@ -422,23 +447,17 @@ async function main() {
             push(conf ? 'CONFLICT_ALREADY_APPROVED' : 'NOT_PENDING', conf ? `PDF says "${row.result}" but the application is ${apps[0].status}; left untouched` : `application is ${apps[0].status}; nothing to change`, octx);
             continue;
           }
-          const targets = reject ? pend : pend.filter((a) => a.status !== ApplicationStatus.UNDER_REVIEW);
-          if (targets.length === 0) {
-            push('NO_CHANGE', 'already under review', octx);
-            continue;
-          }
-          const noteFrom = targets.map((t) => t.status).join('/') + (reject ? ' -> REJECTED' : ' -> UNDER_REVIEW');
+          const targets = pend;
+          const noteFrom = `${targets.map((t) => t.status).join('/')} -> REJECTED (${outcomeText})`;
           if (dryRun) {
-            push(reject ? 'WOULD_REJECT' : 'WOULD_SET_UNDER_REVIEW', noteFrom, octx);
+            push('WOULD_REJECT', noteFrom, octx);
           } else {
             const now = new Date();
             const res = await prisma.internshipApplication.updateMany({
               where: { id: { in: targets.map((t) => t.id) }, status: { in: PENDING_DECISION_STATUSES } },
-              data: reject
-                ? { status: ApplicationStatus.REJECTED, isSelected: false, rejectionReason: args.rejectReason, reviewRemarks: args.rejectReason, reviewedAt: now, reviewedDate: now }
-                : { status: ApplicationStatus.UNDER_REVIEW },
+              data: { status: ApplicationStatus.REJECTED, isSelected: false, rejectionReason: args.rejectReason, reviewRemarks: args.rejectReason, reviewedAt: now, reviewedDate: now },
             });
-            push(reject ? 'REJECTED' : 'SET_UNDER_REVIEW', `${noteFrom} (${res.count} updated)`, octx);
+            push('REJECTED', `${noteFrom} (${res.count} updated)`, octx);
           }
           continue;
         }
@@ -669,6 +688,74 @@ async function main() {
         push('FAILED', String(err?.message ?? err).split('\n').slice(-1)[0]);
       }
     }
+
+    // ---- Sweep: pending applicants who are not in the result list at all -> rejected (no-show) ----
+    if (args.sweep && !args.selectedOnly) {
+      const resolvedIds = new Set(report.map((r) => r.studentId).filter(Boolean));
+      if (resolvedIds.size < work.length * 0.5) {
+        console.log(`\nSWEEP SKIPPED: only ${resolvedIds.size} of ${work.length} CSV rows resolved to students - fix the matching first.`);
+      } else {
+        // Probable matches of unresolved no-roll rows must not be rejected as no-shows
+        const protectedIds = new Map<string, string>();
+        for (const r of report.filter((x) => (x.status === 'STUDENT_NOT_FOUND' || x.status === 'STUDENT_AMBIGUOUS') && !x.roll)) {
+          for (const u of byInstitutionName.get(r.institution) ?? []) {
+            if (editDistance(squash(u.name), squash(r.name)) <= 2) protectedIds.set(u.Student.id, r.name);
+          }
+        }
+        const oppIds = targetOpps.map((o) => o.id);
+        const leftovers = oppIds.length
+          ? await prisma.internshipApplication.findMany({
+              where: { opportunityId: { in: oppIds }, isActive: true, deletedAt: null, status: { in: PENDING_DECISION_STATUSES }, studentId: { notIn: [...resolvedIds] } },
+              select: {
+                id: true,
+                status: true,
+                studentId: true,
+                opportunity: { select: { title: true } },
+                student: { select: { user: { select: { name: true, rollNumber: true, Institution: { select: { name: true } } } } } },
+              },
+            })
+          : [];
+        console.log(`\nSweep: ${leftovers.length} pending application(s) from students not in the result list`);
+        const now = new Date();
+        for (const a of leftovers) {
+          const u = a.student?.user;
+          const row: ReportRow = {
+            institution: u?.Institution?.name ?? '',
+            name: u?.name ?? '',
+            roll: u?.rollNumber ?? '',
+            candidateId: '',
+            plant: '',
+            matchedBy: 'sweep',
+            studentId: a.studentId,
+            applicationId: a.id,
+            opportunity: a.opportunity?.title ?? '',
+            previousStatus: a.status,
+            status: 'FAILED',
+            note: '',
+          };
+          const add = (status: RowStatus, note = '') => {
+            report.push({ ...row, status, note });
+            if (verbose) console.log(`  [${status}] ${row.institution} | ${row.name} | ${row.roll}${note ? ` | ${note}` : ''}`);
+          };
+          try {
+            const guess = protectedIds.get(a.studentId);
+            if (guess) {
+              add('PROTECTED_POSSIBLE_MATCH', `name is close to unresolved CSV row "${guess}" - not rejected, check manually`);
+            } else if (dryRun) {
+              add('WOULD_REJECT_NO_SHOW', `${a.status} -> REJECTED`);
+            } else {
+              const res = await prisma.internshipApplication.updateMany({
+                where: { id: a.id, status: { in: PENDING_DECISION_STATUSES } },
+                data: { status: ApplicationStatus.REJECTED, isSelected: false, rejectionReason: args.noShowReason, reviewRemarks: args.noShowReason, reviewedAt: now, reviewedDate: now },
+              });
+              add('REJECTED_NO_SHOW', `${a.status} -> REJECTED (${res.count} updated)`);
+            }
+          } catch (err: any) {
+            add('FAILED', String(err?.message ?? err).split('\n').slice(-1)[0]);
+          }
+        }
+      }
+    }
   } finally {
     await prisma.$disconnect();
     await pool.end();
@@ -687,7 +774,7 @@ async function main() {
   }
   console.log('\nBy institution:');
   for (const [inst, c] of Object.entries(byInst)) console.log(`  ${inst}: ${Object.entries(c).map(([k, v]) => `${k}=${v}`).join(', ')}`);
-  const problems = report.filter((r) => !['WOULD_APPROVE', 'APPROVED', 'ALREADY_APPROVED', 'WOULD_REJECT', 'REJECTED', 'WOULD_SET_UNDER_REVIEW', 'SET_UNDER_REVIEW', 'NO_CHANGE', 'WOULD_UPDATE_REMARKS', 'REMARKS_UPDATED', 'WOULD_CREATE_AND_APPROVE', 'CREATED_AND_APPROVED'].includes(r.status));
+  const problems = report.filter((r) => !['WOULD_APPROVE', 'APPROVED', 'ALREADY_APPROVED', 'WOULD_REJECT', 'REJECTED', 'WOULD_REJECT_NO_SHOW', 'REJECTED_NO_SHOW', 'NO_CHANGE', 'WOULD_UPDATE_REMARKS', 'REMARKS_UPDATED', 'WOULD_CREATE_AND_APPROVE', 'CREATED_AND_APPROVED'].includes(r.status));
   if (problems.length) console.log(`\n${problems.length} student(s) need attention - see the report for names and reasons.`);
   console.log(`\nReport: ${reportPath} (contains student data - keep local)`);
   if (!dryRun && report.some((r) => r.status === 'FAILED')) process.exitCode = 1;
