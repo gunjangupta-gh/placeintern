@@ -64,6 +64,11 @@ dayjs.extend(isSameOrBefore);
 
 const { Title, Text, Paragraph } = Typography;
 
+// Blank format served from frontend/public
+const JOINING_REPORT_FORMAT_URL = encodeURI(
+  "/Joining Report - Semester long Internship Guidelines.pdf"
+);
+
 // Status Card Component
 const StatusCard = memo(
   ({
@@ -822,6 +827,17 @@ const StudentDashboard = () => {
     return false;
   };
 
+  // Download the blank joining report format
+  const handleDownloadJoiningFormat = useCallback(() => {
+    const link = document.createElement('a');
+    link.href = JOINING_REPORT_FORMAT_URL;
+    link.download = 'Joining_Report_Format.pdf';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success('Joining report format downloaded');
+  }, []);
+
   // Navigation handlers
   // const handleNavigateToGrievances = useCallback(() => navigate('/grievances'), [navigate]);
   const handleNavigateToReports = useCallback(
@@ -1099,6 +1115,8 @@ const StudentDashboard = () => {
                   statusColor={isJoiningLetterUploaded ? "success" : "warning"}
                   showViewAction={isJoiningLetterUploaded}
                   onViewAction={handleViewJoiningLetter}
+                  showDownloadAction={true}
+                  onDownloadAction={handleDownloadJoiningFormat}
                   showAddAction={true}
                   onAddAction={() => setUploadModalVisible(true)}
                 />
@@ -1245,6 +1263,17 @@ const StudentDashboard = () => {
           className="rounded-xl"
         >
           <div className="py-4">
+            <Alert
+              type="info"
+              showIcon
+              className="!mb-3"
+              message="Use the official joining report format, signed by you and your organisation supervisor (with stamp)."
+              description={
+                <a href={JOINING_REPORT_FORMAT_URL} target="_blank" rel="noopener noreferrer" className="font-medium underline">
+                  Open Joining Report Format (PDF)
+                </a>
+              }
+            />
             <Upload.Dragger
               name="joiningLetter"
               accept=".pdf"
