@@ -5,6 +5,7 @@ import { AuditService } from '../../../infrastructure/audit/audit.service';
 import { AccountLockoutService } from '../../../core/auth/services/account-lockout.service';
 import { Prisma, Role, Designation, AuditAction, AuditCategory, AuditSeverity } from '../../../generated/prisma/client';
 import * as bcrypt from 'bcrypt';
+import { randomInt } from 'crypto';
 import { BCRYPT_SALT_ROUNDS } from '../../../core/auth/services/auth.service';
 
 /**
@@ -577,7 +578,7 @@ export class StateStaffService {
    * Reset staff member password
    */
   async resetStaffPassword(id: string) {
-    const staffRoles: Role[] = [Role.TEACHER];
+    const staffRoles: Role[] = [Role.TEACHER, Role.FACULTY_COORDINATOR, Role.ADMIN_STAFF, Role.PRINCIPAL];
 
     const existingStaff = await this.prisma.user.findUnique({
       where: { id, role: { in: staffRoles } },
@@ -780,17 +781,22 @@ export class StateStaffService {
     let password = '';
 
     // Ensure at least one of each type
-    password += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[Math.floor(Math.random() * 26)]; // uppercase
-    password += 'abcdefghijklmnopqrstuvwxyz'[Math.floor(Math.random() * 26)]; // lowercase
-    password += '0123456789'[Math.floor(Math.random() * 10)]; // number
-    password += '!@#$%^&*'[Math.floor(Math.random() * 8)]; // special char
+    password += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[randomInt(26)]; // uppercase
+    password += 'abcdefghijklmnopqrstuvwxyz'[randomInt(26)]; // lowercase
+    password += '0123456789'[randomInt(10)]; // number
+    password += '!@#$%^&*'[randomInt(8)]; // special char
 
     // Fill the rest randomly
     for (let i = password.length; i < length; i++) {
-      password += charset[Math.floor(Math.random() * charset.length)];
+      password += charset[randomInt(charset.length)];
     }
 
     // Shuffle the password
-    return password.split('').sort(() => Math.random() - 0.5).join('');
+    const chars = password.split('');
+    for (let i = chars.length - 1; i > 0; i--) {
+      const j = randomInt(i + 1);
+      [chars[i], chars[j]] = [chars[j], chars[i]];
+    }
+    return chars.join('');
   }
 }
